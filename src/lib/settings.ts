@@ -1,0 +1,24 @@
+import { settings } from '../db/schema';
+import type { AppEnv } from '../types';
+
+export const DEFAULT_SETTINGS = {
+  site_title: 'ระบบประเมิน Smart Pvet',
+  round: '2569',
+  school_open: '1',
+  l1_open: '0',
+  l2_open: '0',
+  show_l1_to_school: '1',
+  announcement: '',
+} as const;
+
+export type SettingKey = keyof typeof DEFAULT_SETTINGS;
+export type Settings = Record<SettingKey, string>;
+
+export async function getSettings(db: AppEnv['Variables']['db']): Promise<Settings> {
+  const rows = await db.select().from(settings);
+  const out: Record<string, string> = { ...DEFAULT_SETTINGS };
+  for (const r of rows) if (r.key in DEFAULT_SETTINGS) out[r.key] = r.value;
+  return out as Settings;
+}
+
+export const isOn = (s: Settings, k: 'school_open' | 'l1_open' | 'l2_open') => s[k] === '1';

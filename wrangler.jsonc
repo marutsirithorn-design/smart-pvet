@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "smart-pvet",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-19",
+  "observability": { "enabled": true },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "smart-pvet-db",
+      // แทนที่ด้วย Database ID จริงก่อน deploy (เฟส 4 / README)
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // ลบ session ที่หมดอายุทุกวัน 02:00 น. เวลาไทย (19:00 UTC)
+  "triggers": { "crons": ["0 19 * * *"] }
+}
