@@ -40,12 +40,12 @@ npm run typecheck && npm test
 | method | path | หมายเหตุ |
 |---|---|---|
 | GET | `/options` | dropdown ระดับชั้น / ประเภทวิชา / สาขาวิชา |
-| GET | `/assessments` | สาขาวิชาของฉันในรอบปัจจุบัน + จำนวนลิงก์ + ผล (เมื่อประเมินเสร็จและระบบเปิด) |
+| GET | `/assessments` | สาขาวิชาของฉันในรอบปัจจุบัน + จำนวนลิงก์ + ผล (เมื่อประเมินเสร็จและ Admin เผยแพร่ผลแล้ว) |
 | POST | `/assessments` `{majorId}` | เพิ่มสาขาวิชา |
-| GET | `/assessments/:id` | เกณฑ์ทั้งหมด + ลิงก์ (+ ผลและข้อเสนอแนะเมื่อประเมินเสร็จและระบบเปิด) |
-| POST | `/assessments/:id/evidence` `{items:[{subId,url}]}` | บันทึกลิงก์ (url ว่าง = ลบ) เฉพาะสถานะร่าง |
-| POST | `/assessments/:id/submit` | ส่งข้อมูล → ล็อก |
-| POST | `/assessments/:id/delete` | ลบสาขาที่ยังเป็นร่าง |
+| GET | `/assessments/:id` | เกณฑ์ทั้งหมด + ลิงก์ (+ ผลและข้อเสนอแนะเมื่อประเมินเสร็จและ Admin เผยแพร่ผลแล้ว) |
+| POST | `/assessments/:id/evidence` `{items:[{subId,url}]}` | บันทึกลิงก์ (url ว่าง = ลบ) ได้ทั้งร่างและส่งแล้ว ขณะระบบสถานศึกษาเปิด และชุด 1 ยังไม่ยืนยัน |
+| POST | `/assessments/:id/submit` | ส่งข้อมูล / ส่งซ้ำ |
+| POST | `/assessments/:id/delete` | ลบสาขา (เงื่อนไขเดียวกับการแก้ลิงก์) |
 
 **กรรมการ / admin** (`/api/review`)
 | method | path | หมายเหตุ |

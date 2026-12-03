@@ -58,6 +58,7 @@ auth.get('/me', requireAuth({ allowMustChange: true }), async (c) => {
       schoolOpen: s.school_open === '1',
       l1Open: s.l1_open === '1',
       l2Open: s.l2_open === '1',
+      resultsPublished: s.results_published === '1',
       announcement: s.announcement,
     },
   });

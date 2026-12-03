@@ -56,6 +56,7 @@ async function main() {
   setSwitch('school_open', true);
   setSwitch('l1_open', false);
   setSwitch('l2_open', false);
+  setSwitch('results_published', false);
 
   console.log('school');
   const s = new Client();
@@ -65,6 +66,7 @@ async function main() {
   let r = await s.get('/api/school/options');
   check(r.status === 200 && r.json.majors.length >= 3 && r.json.eduLevels.length >= 2, 'dropdown options (edu levels, categories, majors)');
   const major = r.json.majors.find((m: any) => m.name === 'ช่างยนต์');
+  const major2 = r.json.majors.find((m: any) => m.name === 'การบัญชี');
   r = await s.post('/api/school/assessments', { majorId: major.id });
   check(r.status === 201, 'add program', r.json);
   const id = r.json.id;
@@ -94,9 +96,17 @@ async function main() {
   check(r.json.assessments[0].links === withLink.length && r.json.totalSubs === 32, 'list shows link count');
   r = await s.post(`/api/school/assessments/${id}/submit`);
   check(r.status === 200 && r.json.status === 'submitted', 'submit');
-  check((await s.post(`/api/school/assessments/${id}/evidence`, { items: [{ subId: all[0].id, url: '' }] })).status === 409, 'evidence locked after submit');
-  check((await s.post(`/api/school/assessments/${id}/submit`)).status === 409, 'second submit rejected');
-  check((await s.post(`/api/school/assessments/${id}/delete`)).status === 409, 'cannot delete after submit');
+  r = await s.get(`/api/school/assessments/${id}`);
+  check(r.json.editable === true, 'still editable after submit while school system open');
+  r = await s.post(`/api/school/assessments/${id}/evidence`, { items: [{ subId: withLink[1].id, url: 'https://drive.google.com/file/d/edited' }] });
+  check(r.status === 200, 'edit link after submit');
+  r = await s.post(`/api/school/assessments/${id}/submit`);
+  check(r.status === 200 && r.json.resubmitted === true, 're-submit');
+  r = await s.post('/api/school/assessments', { majorId: major2.id });
+  const extra = r.json.id;
+  await s.post(`/api/school/assessments/${extra}/evidence`, { items: [{ subId: all[0].id, url: 'https://x.example/a' }] });
+  await s.post(`/api/school/assessments/${extra}/submit`);
+  check((await s.post(`/api/school/assessments/${extra}/delete`)).status === 200, 'delete a submitted program');
 
   const other = new Client();
   await other.login(OTHER_SCHOOL, OTHER_SCHOOL);
@@ -129,6 +139,15 @@ async function main() {
 
   r = await rev.post(`/api/review/assessments/${id}/marks`, { items: withLink.slice(0, 5).map((x) => ({ subId: x.id, result: 'yes', comment: '' })) });
   check(r.status === 200 && r.json.stage === 1, 'set 1 saves some marks');
+  r = await s.post(`/api/school/assessments/${id}/evidence`, { items: [{ subId: withLink[2].id, url: 'https://drive.google.com/file/d/changed' }] });
+  check(r.status === 200 && r.json.clearedReviewMarks === 1, 'school changes a reviewed link -> set-1 mark cleared');
+  r = await rev.get(`/api/review/assessments/${id}`);
+  check(subsOf(r.json.levels).find((x) => x.id === withLink[2].id)!.l1!.result === null, 'reviewer sees the cleared mark');
+  r = await rev.post(`/api/review/assessments/${id}/marks`, { items: [{ subId: withLink[2].id, result: 'yes', comment: '' }] });
+  setSwitch('school_open', false);
+  check((await s.post(`/api/school/assessments/${id}/evidence`, { items: [{ subId: all[0].id, url: '' }] })).status === 403, 'school system closed -> cannot edit');
+  check((await s.post(`/api/school/assessments/${id}/submit`)).status === 403, 'school system closed -> cannot submit');
+  setSwitch('school_open', true);
   r = await rev.post(`/api/review/assessments/${id}/approve`, { remark: '' });
   check(r.status === 400 && r.json.error === 'incomplete' && r.json.missing.length === withLink.length - 5, 'approve blocked while linked items unmarked');
   r = await rev.post(`/api/review/assessments/${id}/marks`, {
@@ -139,6 +158,8 @@ async function main() {
   check(r.status === 200 && r.json.status === 'approved_l1', 'set 1 approve -> approved_l1');
   check((await rev.post(`/api/review/assessments/${id}/marks`, { items: [{ subId: all[0].id, result: 'no' }] })).status === 409, 'set 1 locked after approve');
   check((await rev.post(`/api/review/assessments/${id}/approve`)).status === 409, 'second approve rejected');
+  check((await s.post(`/api/school/assessments/${id}/evidence`, { items: [{ subId: all[0].id, url: '' }] })).status === 409, 'school locked after set 1 approves');
+  check((await s.post(`/api/school/assessments/${id}/delete`)).status === 409, 'school cannot delete after set 1 approves');
 
   console.log('committee set 2');
   check((await app.post(`/api/review/assessments/${id}/copy-l1`)).status === 403, 'l2 closed -> copy 403');
@@ -159,18 +180,25 @@ async function main() {
   check((await app.post(`/api/review/assessments/${id}/marks`, { items: [{ subId: std0.id, result: 'no' }] })).status === 409, 'locked after final approval');
 
   const logs = sqlLocal(`SELECT action, from_status, to_status FROM approval_logs WHERE assessment_id = ${id} ORDER BY id`);
-  check(logs.map((l) => l.action).join(',') === 'submit,approve_l1,approve_l2', 'approval_logs: submit, approve_l1, approve_l2', logs);
+  check(logs.map((l) => l.action).join(',') === 'submit,submit,approve_l1,approve_l2', 'approval_logs: submit, re-submit, approve_l1, approve_l2', logs);
   const row = sqlLocal(`SELECT result_level_name, status FROM assessments WHERE id = ${id}`)[0];
   check(row.result_level_name === 'ระดับพัฒนา' && row.status === 'final_approved', 'result stored on assessment');
 
   console.log('school sees result');
   r = await s.get(`/api/school/assessments/${id}`);
+  check(r.json.assessment.resultLevelName === null && !('l2' in subsOf(r.json.levels)[0]), 'result hidden until admin publishes');
+  check((await s.get('/api/school/assessments')).json.assessments.find((x: any) => x.id === id).resultLevelName === null, 'list hides result until published');
+  setSwitch('results_published', true);
+  r = await s.get(`/api/school/assessments/${id}`);
   const ss = subsOf(r.json.levels).find((x) => x.id === std0.id)!;
   check(r.json.assessment.resultLevelName === 'ระดับพัฒนา' && ss.l2?.comment === 'แก้ไขแล้ว ใช้ได้' && ss.l1?.comment === 'หลักฐานครบถ้วน', 'school sees result + set 2 and set 1 comments');
   setSwitch('school_open', false);
   r = await s.get(`/api/school/assessments/${id}`);
-  check(r.json.assessment.resultLevelName === null && !('l2' in subsOf(r.json.levels)[0]), 'school_open off -> result hidden');
+  check(r.json.assessment.resultLevelName === 'ระดับพัฒนา' && r.json.editable === false, 'school_open off: result still visible (published), read-only');
   check((await s.post('/api/school/assessments', { majorId: major.id })).status === 403, 'school_open off -> cannot add');
+  setSwitch('results_published', false);
+  r = await s.get(`/api/school/assessments/${id}`);
+  check(r.json.assessment.resultLevelName === null, 'unpublish -> hidden again');
   setSwitch('school_open', true);
 
   console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED');
