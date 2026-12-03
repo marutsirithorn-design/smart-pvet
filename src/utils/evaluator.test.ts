@@ -16,13 +16,26 @@ describe('calculateAssessmentResult', () => {
 
   const marks = (m: Record<number, Mark>) => new Map(Object.entries(m).map(([k, v]) => [Number(k), v]));
 
-  it('highest complete level wins even if a lower level is incomplete', () => {
+  it('step-up: an incomplete lower level blocks higher complete levels', () => {
     const r = calculateAssessmentResult(levels, marks({ 1: 'yes', 2: 'no', 3: 'yes', 4: 'yes', 5: 'no', 6: 'yes' }));
-    expect(r.achievedLevelName).toBe('ระดับพัฒนา');
+    expect(r.achievedLevelId).toBeNull();
     expect(r.levels.map((l) => [l.passed, l.total, l.complete])).toEqual([
       [1, 2, false],
       [2, 2, true],
     ]);
+  });
+
+  it('step-up: all levels complete -> top level', () => {
+    const r = calculateAssessmentResult(levels, marks({ 1: 'yes', 2: 'yes', 3: 'yes', 4: 'yes', 6: 'yes' }));
+    expect(r.achievedLevelName).toBe('ระดับพัฒนา');
+  });
+
+  it('step-up: owner example (Standard + Excellent complete, Develop missing one) -> Standard', () => {
+    const exc: EvalLevel = { id: 3, name: 'ระดับความเป็นเลิศ', criteria: [crit('all', 1)] };
+    const sid = exc.criteria[0].subs[0].id;
+    const r = calculateAssessmentResult([std, dev, exc], marks({ 1: 'yes', 2: 'yes', 3: 'yes', 4: 'no', 5: 'yes', [sid]: 'yes' }));
+    expect(r.achievedLevelName).toBe('ระดับมาตรฐาน');
+    expect(r.levels[2].complete).toBe(true);
   });
 
   it("'all' needs every sub-item; 'any' needs one", () => {

@@ -45,9 +45,11 @@ Admin controls everything. UI language: Thai.
 ## Level calculation (`src/utils/evaluator.ts`, used by backend and frontend)
 - An item passes if its sub-items pass: `logic = 'all'` → every sub-item `yes`; `logic = 'any'` → at least one.
 - A level is complete when every item in it passes.
-- **Result = the highest complete level. Lower levels do NOT need to be complete**
-  (e.g. Standard incomplete but Develop complete → ระดับพัฒนา). This was confirmed by the project owner and
-  overrides the earlier "strict step-up" draft.
+- **Strict step-up:** levels are checked from low to high; the result is the highest level such that it and
+  every level below it are complete. The first incomplete level stops the climb
+  (e.g. Standard + Excellent complete but Develop missing one item → ระดับมาตรฐาน; Standard incomplete →
+  ไม่ผ่านเกณฑ์ระดับใด). Confirmed by the project owner on 2026-12-03; this replaces the earlier
+  "highest complete level" rule. Per-level passed/total counts are still stored and shown.
 - The final result uses set-2 (`l2_result`). Recalculate on every set-2 save/approve and on admin recalculation.
 
 ## Engineering rules (MUST FOLLOW)

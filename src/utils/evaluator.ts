@@ -1,6 +1,8 @@
 // Level calculation shared by backend and frontend.
-// Rule (confirmed by project owner): result = the HIGHEST level whose items all pass.
-// Lower levels do not need to be complete.
+// Rule (confirmed by project owner, 2026-12-03): STRICT STEP-UP.
+// Levels are checked low -> high; the result is the highest level reached while every level
+// below it (and itself) is complete. The first incomplete level stops the climb
+// (e.g. Standard + Excellent complete but Develop incomplete -> ระดับมาตรฐาน).
 
 export type Mark = 'yes' | 'no' | null | undefined;
 
@@ -44,12 +46,14 @@ export function criterionPasses(c: EvalCriterion, marks: Map<number, Mark>): boo
 export function calculateAssessmentResult(levels: EvalLevel[], marks: Map<number, Mark>): EvaluationResult {
   const summary: LevelSummary[] = [];
   let best: EvalLevel | null = null;
+  let climbing = true;
   for (const lv of levels) {
     const total = lv.criteria.length;
     const passed = lv.criteria.filter((c) => criterionPasses(c, marks)).length;
     const complete = total > 0 && passed === total;
     summary.push({ levelId: lv.id, name: lv.name, passed, total, complete });
-    if (complete) best = lv;
+    if (climbing && complete) best = lv;
+    else climbing = false; // first incomplete level stops the step-up
   }
   return {
     levels: summary,
