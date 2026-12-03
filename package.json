@@ -12,7 +12,9 @@
     "db:migrate:remote": "wrangler d1 migrations apply smart-pvet-db --remote",
     "seed:sql": "tsx scripts/seed.ts",
     "seed:local": "tsx scripts/seed.ts && wrangler d1 execute smart-pvet-db --local --file seed/seed.sql",
-    "smoke": "tsx scripts/smoke.ts"
+    "smoke": "tsx scripts/smoke.ts",
+    "fixtures:local": "tsx scripts/test-fixtures.ts && wrangler d1 execute smart-pvet-db --local --file seed/test-fixtures.sql",
+    "smoke:phase2": "tsx scripts/smoke-phase2.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",

@@ -5,7 +5,7 @@ Cloudflare Workers (Hono + TypeScript) + D1 (Drizzle ORM) · หน้าเว�
 
 ## สถานะ
 - [x] **เฟส 1** โครงโปรเจกต์, ฐานข้อมูล, migration, ระบบ login/logout/me/เปลี่ยนรหัสผ่าน, middleware สิทธิ์, seed, cron ลบ session
-- [ ] เฟส 2 API สถานศึกษาและกรรมการ
+- [x] **เฟส 2** API สถานศึกษา (สาขา ลิงก์ ส่งข้อมูล ดูผล) และกรรมการ (รายการ ตรวจทีละข้อ คัดลอกผลชุด 1 ยืนยันผล คำนวณระดับ)
 - [ ] เฟส 3 หน้าเว็บ
 - [ ] เฟส 4 Admin, รายงาน, deploy จริง
 
@@ -19,7 +19,8 @@ npm install
 npm run db:migrate:local
 INIT_ADMIN_PASSWORD='ตั้งรหัสผ่าน admin' npm run seed:local
 npm run dev                      # http://localhost:8787
-ADMIN_PW='รหัสเดียวกัน' npm run smoke   # ทดสอบ API (อีกหน้าต่าง)
+ADMIN_PW='รหัสเดียวกัน' npm run smoke   # ทดสอบเฟส 1 (อีกหน้าต่าง)
+npm run fixtures:local && npm run smoke:phase2   # ทดสอบเฟส 2 (ข้อมูลทดสอบ: กรรมการ rev1/app2 รหัส Review#2569)
 npm run typecheck && npm test
 ```
 
@@ -31,6 +32,29 @@ npm run typecheck && npm test
 | `majors.csv` (ไม่บังคับ) | `ระดับชั้น,ประเภทวิชา,รหัสสาขาวิชา,สาขาวิชา` ดูตัวอย่าง `majors.example.csv` |
 
 หมายเหตุ: `schools.csv` มีรหัส `1310100818` ซ้ำ 2 แห่ง ระบบนำเข้าแห่งแรก (ตั้งตรงจิตรบริหารธุรกิจ)
+
+## API (เฟส 2)
+ทุก POST ต้องส่ง `content-type: application/json`
+
+**สถานศึกษา** (`/api/school`)
+| method | path | หมายเหตุ |
+|---|---|---|
+| GET | `/options` | dropdown ระดับชั้น / ประเภทวิชา / สาขาวิชา |
+| GET | `/assessments` | สาขาวิชาของฉันในรอบปัจจุบัน + จำนวนลิงก์ + ผล (เมื่อประเมินเสร็จและระบบเปิด) |
+| POST | `/assessments` `{majorId}` | เพิ่มสาขาวิชา |
+| GET | `/assessments/:id` | เกณฑ์ทั้งหมด + ลิงก์ (+ ผลและข้อเสนอแนะเมื่อประเมินเสร็จและระบบเปิด) |
+| POST | `/assessments/:id/evidence` `{items:[{subId,url}]}` | บันทึกลิงก์ (url ว่าง = ลบ) เฉพาะสถานะร่าง |
+| POST | `/assessments/:id/submit` | ส่งข้อมูล → ล็อก |
+| POST | `/assessments/:id/delete` | ลบสาขาที่ยังเป็นร่าง |
+
+**กรรมการ / admin** (`/api/review`)
+| method | path | หมายเหตุ |
+|---|---|---|
+| GET | `/assessments?status=&q=&round=` | เฉพาะสถานศึกษาที่ได้รับมอบหมาย (admin เห็นทั้งหมด) |
+| GET | `/assessments/:id` | รายละเอียด + ผลชุด 1 (+ ผลชุด 2 สำหรับชุด 2/admin) + สรุปแต่ละระดับ + `editableStage` |
+| POST | `/assessments/:id/marks` `{items:[{subId,result,comment}]}` | บันทึก มี/ไม่มี + ข้อเสนอแนะ (กี่ข้อก็ได้ในครั้งเดียว) ได้สรุประดับกลับมาทันที |
+| POST | `/assessments/:id/copy-l1` | ชุด 2: คัดลอกผลชุด 1 มาข้อที่ยังไม่ได้ตรวจ |
+| POST | `/assessments/:id/approve` `{remark}` | ยืนยันผล: ชุด 1 → `approved_l1`, ชุด 2 → `final_approved` (ต้องตรวจครบทุกข้อที่มีลิงก์) |
 
 ## API (เฟส 1)
 | method | path | สิทธิ์ |

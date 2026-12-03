@@ -4,3 +4,4 @@ dist/
 .dev.vars
 seed/seed.sql
 *.log
+seed/test-fixtures.sql

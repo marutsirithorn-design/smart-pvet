@@ -16,13 +16,15 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - name: Local D1 + smoke test on the Workers runtime
+      - name: Local D1 + smoke tests (phase 1 + 2) on the Workers runtime
         env:
           INIT_ADMIN_PASSWORD: ci-admin-password
         run: |
           npx wrangler d1 migrations apply smart-pvet-db --local
           npx tsx scripts/seed.ts
           npx wrangler d1 execute smart-pvet-db --local --file seed/seed.sql
+          npm run fixtures:local
           npx wrangler dev --port 8787 > wrangler.log 2>&1 &
           for i in $(seq 1 60); do curl -sf localhost:8787/api/health && break; sleep 2; done
           ADMIN_PW=ci-admin-password npx tsx scripts/smoke.ts
+          npx tsx scripts/smoke-phase2.ts
