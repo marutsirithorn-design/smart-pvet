@@ -6,7 +6,7 @@ Cloudflare Workers (Hono + TypeScript) + D1 (Drizzle ORM) · หน้าเว�
 ## สถานะ
 - [x] **เฟส 1** โครงโปรเจกต์, ฐานข้อมูล, migration, ระบบ login/logout/me/เปลี่ยนรหัสผ่าน, middleware สิทธิ์, seed, cron ลบ session
 - [x] **เฟส 2** API สถานศึกษา (สาขา ลิงก์ ส่งข้อมูล ดูผล) และกรรมการ (รายการ ตรวจทีละข้อ คัดลอกผลชุด 1 ยืนยันผล คำนวณระดับ)
-- [ ] เฟส 3 หน้าเว็บ
+- [x] **เฟส 3** หน้าเว็บ React: login, เปลี่ยนรหัสผ่าน, หน้าสถานศึกษา (เลือกสาขา ใส่ลิงก์ 4 แท็บ ส่ง/ส่งซ้ำ ดูผล), หน้ากรรมการ (รายการ + หน้าตรวจ 4 แท็บ สรุปผลทันที บันทึกอัตโนมัติ คัดลอกผลชุด 1 อนุมัติ)
 - [ ] เฟส 4 Admin, รายงาน, deploy จริง
 
 ## การคิดระดับ (ขั้นบันได)
@@ -18,11 +18,21 @@ Cloudflare Workers (Hono + TypeScript) + D1 (Drizzle ORM) · หน้าเว�
 npm install
 npm run db:migrate:local
 INIT_ADMIN_PASSWORD='ตั้งรหัสผ่าน admin' npm run seed:local
-npm run dev                      # http://localhost:8787
+npm run dev                      # build หน้าเว็บ + เปิดที่ http://localhost:8787
 ADMIN_PW='รหัสเดียวกัน' npm run smoke   # ทดสอบเฟส 1 (อีกหน้าต่าง)
 npm run fixtures:local && npm run smoke:phase2   # ทดสอบเฟส 2 (ข้อมูลทดสอบ: กรรมการ rev1/app2 รหัส Review#2569)
+CHROME_PATH=/path/to/chrome npm run e2e          # ทดสอบหน้าเว็บด้วยเบราว์เซอร์ (หลังเฟส 2)
 npm run typecheck && npm test
 ```
+
+## ลองใช้หน้าเว็บในเครื่อง
+หลัง `npm run dev` เปิด http://localhost:8787
+- สถานศึกษา: รหัส 10 หลัก เช่น `1335100015` รหัสผ่านแรก = รหัสเดียวกัน
+- กรรมการทดสอบ (หลัง `npm run fixtures:local`): `rev1` (ชุด 1), `app2` (ชุด 2) รหัส `Review#2569` ได้รับมอบหมายสถานศึกษา `1316100039`
+- เปิด/ปิดระบบ (ก่อนมีหน้า Admin ในเฟส 4):
+  `npx wrangler d1 execute smart-pvet-db --local --command "UPDATE settings SET value='0' WHERE key='school_open'"`
+  (คีย์: `school_open`, `l1_open`, `l2_open`, `results_published`)
+- แก้หน้าเว็บแบบเห็นผลทันที: เปิด `npx wrangler dev` ค้างไว้ แล้วรัน `npm run web:dev` → http://localhost:5173
 
 ## ข้อมูลตั้งต้น (`data/`)
 | ไฟล์ | คอลัมน์ |

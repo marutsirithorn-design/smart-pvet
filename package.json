@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
-    "typecheck": "tsc --noEmit",
+    "dev": "npm run build && wrangler dev",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p web",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply smart-pvet-db --local",
@@ -14,19 +14,32 @@
     "seed:local": "tsx scripts/seed.ts && wrangler d1 execute smart-pvet-db --local --file seed/seed.sql",
     "smoke": "tsx scripts/smoke.ts",
     "fixtures:local": "tsx scripts/test-fixtures.ts && wrangler d1 execute smart-pvet-db --local --file seed/test-fixtures.sql",
-    "smoke:phase2": "tsx scripts/smoke-phase2.ts"
+    "smoke:phase2": "tsx scripts/smoke-phase2.ts",
+    "build": "vite build --config web/vite.config.ts",
+    "web:dev": "vite --config web/vite.config.ts",
+    "e2e": "tsx scripts/e2e-ui.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.23",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^8.5.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261201.1",
+    "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "drizzle-kit": "^0.31.11",
+    "playwright-core": "^1.65.2",
+    "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
+    "vite": "^8.4.1",
     "vitest": "^5.1.2",
     "wrangler": "^4.170.0"
   }
