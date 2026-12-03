@@ -31,6 +31,11 @@ const STATUSES = ['draft', 'submitted', 'approved_l1', 'final_approved'] as cons
 /** Which stage (1 = set 1, 2 = set 2) this user may write now, or the reason they cannot. */
 function writableStage(u: SessionUser, a: AssessmentRow, s: Settings): { stage: Stage } | { error: string; message: string } {
   const admin = u.role === 'admin';
+  // Owner rule: committees (and admin acting as one) score only after the school system is closed,
+  // so evidence links cannot change during review.
+  if (isOn(s, 'school_open')) {
+    return { error: 'school_open', message: 'ต้องปิดระบบสถานศึกษาก่อน กรรมการจึงจะบันทึกผลได้' };
+  }
   if (a.status === 'submitted' && (admin || u.role === 'reviewer_1')) {
     if (!admin && !isOn(s, 'l1_open')) return { error: 'system_closed', message: 'ระบบกรรมการชุดที่ 1 ปิดอยู่' };
     return { stage: 1 };
@@ -129,7 +134,7 @@ review.post('/assessments/:id{[0-9]+}/marks', async (c) => {
   const a = await visible(c, Number(c.req.param('id')));
   if (!a) return c.json({ error: 'not_found' }, 404);
   const w = writableStage(u, a, await getSettings(db));
-  if (!('stage' in w)) return c.json(w, w.error === 'system_closed' ? 403 : 409);
+  if (!('stage' in w)) return c.json(w, w.error === 'not_editable' ? 409 : 403);
   const p = SaveMarksBody.safeParse(await c.req.json().catch(() => null));
   if (!p.success) return c.json({ error: 'invalid_input', message: 'ข้อมูลไม่ถูกต้อง', issues: p.error.issues }, 400);
   const tree = await loadCriteria(db);
@@ -166,7 +171,7 @@ review.post('/assessments/:id{[0-9]+}/copy-l1', async (c) => {
   const a = await visible(c, Number(c.req.param('id')));
   if (!a) return c.json({ error: 'not_found' }, 404);
   const w = writableStage(u, a, await getSettings(db));
-  if (!('stage' in w)) return c.json(w, w.error === 'system_closed' ? 403 : 409);
+  if (!('stage' in w)) return c.json(w, w.error === 'not_editable' ? 409 : 403);
   if (w.stage !== 2) return c.json({ error: 'not_editable', message: 'คัดลอกได้เฉพาะขั้นกรรมการชุดที่ 2' }, 409);
   const t = nowSec();
   const res = await db
@@ -190,7 +195,7 @@ review.post('/assessments/:id{[0-9]+}/approve', async (c) => {
   const a = await visible(c, Number(c.req.param('id')));
   if (!a) return c.json({ error: 'not_found' }, 404);
   const w = writableStage(u, a, await getSettings(db));
-  if (!('stage' in w)) return c.json(w, w.error === 'system_closed' ? 403 : 409);
+  if (!('stage' in w)) return c.json(w, w.error === 'not_editable' ? 409 : 403);
   const p = ApproveBody.safeParse(await c.req.json().catch(() => ({})));
   if (!p.success) return c.json({ error: 'invalid_input' }, 400);
   const stage = w.stage;

@@ -43,11 +43,11 @@ npm run typecheck && npm test
 | GET | `/assessments` | สาขาวิชาของฉันในรอบปัจจุบัน + จำนวนลิงก์ + ผล (เมื่อประเมินเสร็จและ Admin เผยแพร่ผลแล้ว) |
 | POST | `/assessments` `{majorId}` | เพิ่มสาขาวิชา |
 | GET | `/assessments/:id` | เกณฑ์ทั้งหมด + ลิงก์ (+ ผลและข้อเสนอแนะเมื่อประเมินเสร็จและ Admin เผยแพร่ผลแล้ว) |
-| POST | `/assessments/:id/evidence` `{items:[{subId,url}]}` | บันทึกลิงก์ (url ว่าง = ลบ) ได้ทั้งร่างและส่งแล้ว ขณะระบบสถานศึกษาเปิด และชุด 1 ยังไม่ยืนยัน |
+| POST | `/assessments/:id/evidence` `{items:[{subId,url}]}` | บันทึกลิงก์ (url ว่าง = ลบ) ได้ตลอดที่ระบบสถานศึกษาเปิด |
 | POST | `/assessments/:id/submit` | ส่งข้อมูล / ส่งซ้ำ |
-| POST | `/assessments/:id/delete` | ลบสาขา (เงื่อนไขเดียวกับการแก้ลิงก์) |
+| POST | `/assessments/:id/delete` | ลบสาขา ได้ตลอดที่ระบบสถานศึกษาเปิด |
 
-**กรรมการ / admin** (`/api/review`)
+**กรรมการ / admin** (`/api/review`) — บันทึกผล/คัดลอก/ยืนยัน ได้เมื่อ **ปิดระบบสถานศึกษาแล้ว** และเปิดระบบของกรรมการชุดนั้น
 | method | path | หมายเหตุ |
 |---|---|---|
 | GET | `/assessments?status=&q=&round=` | เฉพาะสถานศึกษาที่ได้รับมอบหมาย (admin เห็นทั้งหมด) |

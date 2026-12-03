@@ -18,7 +18,7 @@ Admin controls everything. UI language: Thai.
 ## Roles
 | role | login | can do |
 |---|---|---|
-| `school` | 10-digit school code (initial password = the code, must change on first login) | manage own programs, edit evidence URLs, submit / re-submit, delete — while `draft` or `submitted` and `school_open` is on |
+| `school` | 10-digit school code (initial password = the code, must change on first login) | manage own programs, edit evidence URLs, submit / re-submit, delete — whenever `school_open` is on |
 | `reviewer_1` | username created by admin | review assigned schools' programs in `submitted`, approve → `approved_l1` |
 | `approver_2` | username created by admin | review assigned schools' programs in `approved_l1`, approve → `final_approved` (final result) |
 | `admin` | `admin` | everything: open/close systems, criteria, users, assignments, majors, unlock/reset, export |
@@ -27,14 +27,16 @@ Admin controls everything. UI language: Thai.
 `draft` → (school submits) → `submitted` → (reviewer_1 approves) → `approved_l1` → (approver_2 approves) → `final_approved`
 - There is **no return-to-school** step by committees. Only `admin` may move an assessment back to any
   earlier status (logged).
-- `draft` / `submitted`: the owning school may edit `evidence_url`, (re-)submit and delete **while
-  `school_open` is on** (owner decision 2026-12-03). Changing a link on a `submitted` assessment clears the
-  set-1 mark/comment of that sub-item. Once set 1 approves (`approved_l1`) the school is locked.
+- The owning school may edit `evidence_url`, (re-)submit and delete **whenever `school_open` is on**
+  (owner decision 2026-12-03). Submit/re-submit applies to `draft`/`submitted` only.
+- **Committees (and admin acting as one) can write marks, copy or approve only while `school_open` is OFF.**
+  The admin closes the school system before review starts, so links cannot change during review.
+  No status-based school lock and no automatic clearing of marks (both rejected by the owner).
 - `submitted`: only `reviewer_1` assigned to that school (or `admin`) writes `l1_result`/`l1_comment`.
 - `approved_l1`: only `approver_2` assigned to that school (or `admin`) writes `l2_result`/`l2_comment`;
   approver_2 can see set-1 results and copy them.
 - Every action is also gated by the system switches in `settings`: `school_open`, `l1_open`, `l2_open`.
-  When a switch is off, that role is read-only.
+  When a switch is off, that role is read-only. Review writes additionally require `school_open` = off.
 - Reviewers only see schools assigned to them in `assignments` (many-to-many; one reviewer → many schools).
 - Schools see results and comments only when status is `final_approved` **and the admin has published results**
   (`results_published` = '1'; set-1 comments additionally require `show_l1_to_school` = '1').

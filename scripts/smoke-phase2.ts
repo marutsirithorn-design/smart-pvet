@@ -127,27 +127,26 @@ async function main() {
   check((await revB.post(`/api/review/assessments/${id}/marks`, { items: [{ subId: all[0].id, result: 'yes' }] })).status === 404, 'unassigned reviewer: cannot mark');
   check((await s.get('/api/review/assessments')).status === 403, 'school cannot use review API');
 
+  setSwitch('l1_open', true);
+  r = await rev.get(`/api/review/assessments/${id}`);
+  check(r.json.editableStage === null && /ระบบสถานศึกษา/.test(r.json.lockedReason), 'school system still open -> committee read-only');
+  check((await rev.post(`/api/review/assessments/${id}/marks`, { items: [{ subId: all[0].id, result: 'yes' }] })).status === 403, 'school system open -> marks 403');
+  setSwitch('school_open', false);
+  setSwitch('l1_open', false);
   r = await rev.get(`/api/review/assessments/${id}`);
   check(r.json.editableStage === null && /ปิด/.test(r.json.lockedReason), 'l1 switch off -> read-only');
   check((await rev.post(`/api/review/assessments/${id}/marks`, { items: [{ subId: all[0].id, result: 'yes' }] })).status === 403, 'l1 closed -> marks 403');
   setSwitch('l1_open', true);
   r = await rev.get(`/api/review/assessments/${id}`);
-  check(r.json.editableStage === 1 && r.json.summaryL2 === null, 'l1 open -> editable stage 1, set-2 hidden');
+  check(r.json.editableStage === 1 && r.json.summaryL2 === null, 'school closed + l1 open -> editable stage 1, set-2 hidden');
   const app = new Client();
   await app.login('app2', PW);
   check((await app.post(`/api/review/assessments/${id}/marks`, { items: [{ subId: all[0].id, result: 'yes' }] })).status === 409, 'approver_2 cannot mark at submitted');
+  check((await s.post(`/api/school/assessments/${id}/evidence`, { items: [{ subId: all[0].id, url: '' }] })).status === 403, 'school system closed -> school cannot edit');
+  check((await s.post(`/api/school/assessments/${id}/delete`)).status === 403, 'school system closed -> school cannot delete');
 
   r = await rev.post(`/api/review/assessments/${id}/marks`, { items: withLink.slice(0, 5).map((x) => ({ subId: x.id, result: 'yes', comment: '' })) });
   check(r.status === 200 && r.json.stage === 1, 'set 1 saves some marks');
-  r = await s.post(`/api/school/assessments/${id}/evidence`, { items: [{ subId: withLink[2].id, url: 'https://drive.google.com/file/d/changed' }] });
-  check(r.status === 200 && r.json.clearedReviewMarks === 1, 'school changes a reviewed link -> set-1 mark cleared');
-  r = await rev.get(`/api/review/assessments/${id}`);
-  check(subsOf(r.json.levels).find((x) => x.id === withLink[2].id)!.l1!.result === null, 'reviewer sees the cleared mark');
-  r = await rev.post(`/api/review/assessments/${id}/marks`, { items: [{ subId: withLink[2].id, result: 'yes', comment: '' }] });
-  setSwitch('school_open', false);
-  check((await s.post(`/api/school/assessments/${id}/evidence`, { items: [{ subId: all[0].id, url: '' }] })).status === 403, 'school system closed -> cannot edit');
-  check((await s.post(`/api/school/assessments/${id}/submit`)).status === 403, 'school system closed -> cannot submit');
-  setSwitch('school_open', true);
   r = await rev.post(`/api/review/assessments/${id}/approve`, { remark: '' });
   check(r.status === 400 && r.json.error === 'incomplete' && r.json.missing.length === withLink.length - 5, 'approve blocked while linked items unmarked');
   r = await rev.post(`/api/review/assessments/${id}/marks`, {
@@ -158,8 +157,6 @@ async function main() {
   check(r.status === 200 && r.json.status === 'approved_l1', 'set 1 approve -> approved_l1');
   check((await rev.post(`/api/review/assessments/${id}/marks`, { items: [{ subId: all[0].id, result: 'no' }] })).status === 409, 'set 1 locked after approve');
   check((await rev.post(`/api/review/assessments/${id}/approve`)).status === 409, 'second approve rejected');
-  check((await s.post(`/api/school/assessments/${id}/evidence`, { items: [{ subId: all[0].id, url: '' }] })).status === 409, 'school locked after set 1 approves');
-  check((await s.post(`/api/school/assessments/${id}/delete`)).status === 409, 'school cannot delete after set 1 approves');
 
   console.log('committee set 2');
   check((await app.post(`/api/review/assessments/${id}/copy-l1`)).status === 403, 'l2 closed -> copy 403');

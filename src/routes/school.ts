@@ -22,10 +22,11 @@ const school = new Hono<AppEnv>();
 school.use('*', requireRole('school'));
 
 const closed = { error: 'system_closed', message: 'ระบบสถานศึกษาปิดอยู่ในขณะนี้' } as const;
-/** The school may edit links, (re)submit or delete while the school system is open and set 1 has not approved yet. */
-const SCHOOL_EDITABLE = ['draft', 'submitted'] as const;
-const isSchoolEditable = (status: string) => (SCHOOL_EDITABLE as readonly string[]).includes(status);
-const locked = { error: 'locked', message: 'กรรมการยืนยันผลแล้ว แก้ไขไม่ได้' } as const;
+// Owner rule: the school may edit links, (re-)submit and delete whenever the school system is open.
+// Committees can only score while the school system is closed (enforced in routes/review.ts),
+// so links never change under a committee's feet.
+const SUBMITTABLE = ['draft', 'submitted'] as const;
+const locked = { error: 'locked', message: 'รายการนี้ผ่านการตรวจแล้ว ส่งซ้ำไม่ได้' } as const;
 
 /** Dropdown data: ระดับชั้น -> ประเภทวิชา -> สาขาวิชา */
 school.get('/options', async (c) => {
@@ -117,7 +118,7 @@ school.get('/assessments/:id{[0-9]+}', async (c) => {
   return c.json({
     assessment: { ...a, statusLabel: STATUS_LABEL[a.status], resultLevelName: showL2 ? a.resultLevelName : null },
     open,
-    editable: open && isSchoolEditable(a.status),
+    editable: open,
     levels: buildDetail(tree, items, { showL1, showL2 }),
     summary: showL2 ? summarize(tree, items, 2) : null,
   });
@@ -129,28 +130,19 @@ school.post('/assessments/:id{[0-9]+}/evidence', async (c) => {
   if (!isOn(s, 'school_open')) return c.json(closed, 403);
   const a = await own(c, Number(c.req.param('id')));
   if (!a) return c.json({ error: 'not_found' }, 404);
-  if (!isSchoolEditable(a.status)) return c.json(locked, 409);
   const p = SaveEvidenceBody.safeParse(await c.req.json().catch(() => null));
   if (!p.success) {
     const bad = p.error.issues.find((i) => i.path.includes('url'));
     return c.json({ error: 'invalid_input', message: bad?.message ?? 'ข้อมูลไม่ถูกต้อง', issues: p.error.issues }, 400);
   }
   const valid = new Set(allSubIds(await loadCriteria(db)));
-  const existing = await loadItems(db, a.id);
   const t = nowSec();
   const seen = new Set<number>();
   const stmts = [];
-  let cleared = 0;
   for (const it of p.data.items) {
     if (!valid.has(it.subId) || seen.has(it.subId)) continue;
     seen.add(it.subId);
-    const old = existing.get(it.subId);
-    // a changed link invalidates any set-1 mark already made on it
-    const reset = old && old.evidenceUrl !== it.url && (old.l1Result !== null || old.l1Comment !== '');
-    if (reset) cleared++;
-    const set = reset
-      ? { evidenceUrl: it.url, updatedAt: t, l1Result: null, l1Comment: '', l1By: null }
-      : { evidenceUrl: it.url, updatedAt: t };
+    const set = { evidenceUrl: it.url, updatedAt: t };
     stmts.push(
       db
         .insert(assessmentItems)
@@ -161,12 +153,9 @@ school.post('/assessments/:id{[0-9]+}/evidence', async (c) => {
   // one round-trip
   await db.batch([
     ...stmts,
-    db
-      .update(assessments)
-      .set({ updatedAt: t })
-      .where(and(eq(assessments.id, a.id), inArray(assessments.status, [...SCHOOL_EDITABLE]))),
+    db.update(assessments).set({ updatedAt: t }).where(eq(assessments.id, a.id)),
   ] as unknown as Parameters<typeof db.batch>[0]);
-  return c.json({ ok: true, saved: stmts.length, clearedReviewMarks: cleared });
+  return c.json({ ok: true, saved: stmts.length });
 });
 
 school.post('/assessments/:id{[0-9]+}/submit', async (c) => {
@@ -175,7 +164,7 @@ school.post('/assessments/:id{[0-9]+}/submit', async (c) => {
   if (!isOn(s, 'school_open')) return c.json(closed, 403);
   const a = await own(c, Number(c.req.param('id')));
   if (!a) return c.json({ error: 'not_found' }, 404);
-  if (!isSchoolEditable(a.status)) return c.json(locked, 409);
+  if (!(SUBMITTABLE as readonly string[]).includes(a.status)) return c.json(locked, 409);
   const items = await loadItems(db, a.id);
   const links = [...items.values()].filter((i) => i.evidenceUrl !== '').length;
   if (links === 0) return c.json({ error: 'no_evidence', message: 'ยังไม่ได้แนบลิงก์หลักฐาน' }, 400);
@@ -184,7 +173,7 @@ school.post('/assessments/:id{[0-9]+}/submit', async (c) => {
     db
       .update(assessments)
       .set({ status: 'submitted', submittedAt: t, updatedAt: t })
-      .where(and(eq(assessments.id, a.id), inArray(assessments.status, [...SCHOOL_EDITABLE])))
+      .where(and(eq(assessments.id, a.id), inArray(assessments.status, [...SUBMITTABLE])))
       .returning({ id: assessments.id }),
     logTransitionStmt(db, { assessmentId: a.id, actorId: c.var.user!.id, action: 'submit', from: a.status, to: 'submitted', at: t }),
   ]);
@@ -192,18 +181,17 @@ school.post('/assessments/:id{[0-9]+}/submit', async (c) => {
   return c.json({ ok: true, status: 'submitted', resubmitted: a.status === 'submitted' });
 });
 
-/** Delete a program (and its links) while the school may still edit it. */
+/** Delete a program (and its links) while the school system is open. */
 school.post('/assessments/:id{[0-9]+}/delete', async (c) => {
   const db = c.var.db;
   const s = await getSettings(db);
   if (!isOn(s, 'school_open')) return c.json(closed, 403);
   const a = await own(c, Number(c.req.param('id')));
   if (!a) return c.json({ error: 'not_found' }, 404);
-  if (!isSchoolEditable(a.status)) return c.json(locked, 409);
   await db.batch([
     db.delete(approvalLogs).where(eq(approvalLogs.assessmentId, a.id)),
     db.delete(assessmentItems).where(eq(assessmentItems.assessmentId, a.id)),
-    db.delete(assessments).where(and(eq(assessments.id, a.id), inArray(assessments.status, [...SCHOOL_EDITABLE]))),
+    db.delete(assessments).where(eq(assessments.id, a.id)),
   ]);
   return c.json({ ok: true });
 });
