@@ -29,4 +29,6 @@ jobs:
           for i in $(seq 1 60); do curl -sf localhost:8787/api/health && break; sleep 2; done
           ADMIN_PW=ci-admin-password npx tsx scripts/smoke.ts
           npx tsx scripts/smoke-phase2.ts
+          ADMIN_PW='Admin#Pvet2569' npx tsx scripts/smoke-admin.ts
           CHROME_PATH=$(which google-chrome) npx tsx scripts/e2e-ui.ts
+          CHROME_PATH=$(which google-chrome) npx tsx scripts/e2e-admin.ts

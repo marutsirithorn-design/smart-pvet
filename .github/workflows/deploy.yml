@@ -1,0 +1,98 @@
+name: Deploy to Cloudflare
+
+# Runs after CI passes on main (or manually from the Actions tab).
+# Needs repository secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, INIT_ADMIN_PASSWORD.
+# Without them the job only prints a notice (so CI stays green before setup).
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: 'Re-run the initial seed (INSERT OR IGNORE: never overwrites existing data or passwords)'
+        type: boolean
+        default: false
+
+concurrency: deploy-production
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      DB_NAME: smart-pvet-db
+    steps:
+      - name: Check secrets
+        id: secrets
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice::ยังไม่ได้ตั้ง CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID ใน GitHub Secrets จึงข้ามการ deploy (ดู README)"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: actions/setup-node@v4
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install
+        if: steps.secrets.outputs.ready == 'true'
+        run: npm ci
+
+      - name: Find or create the D1 database
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          id=$(npx wrangler d1 list --json | jq -r --arg n "$DB_NAME" '.[] | select(.name==$n) | .uuid')
+          if [ -z "$id" ]; then
+            echo "Creating D1 database $DB_NAME"
+            npx wrangler d1 create "$DB_NAME" > /dev/null
+            id=$(npx wrangler d1 list --json | jq -r --arg n "$DB_NAME" '.[] | select(.name==$n) | .uuid')
+          fi
+          test -n "$id" || { echo "::error::หา D1 database ไม่พบ ตรวจสิทธิ์ API Token (ต้องมี D1 Edit)"; exit 1; }
+          echo "D1 id: $id"
+          sed -i "s/\"database_id\": \"[^\"]*\"/\"database_id\": \"$id\"/" wrangler.jsonc
+
+      - name: Apply migrations
+        if: steps.secrets.outputs.ready == 'true'
+        run: npx wrangler d1 migrations apply "$DB_NAME" --remote
+
+      - name: Seed (first deploy, or when requested)
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          INIT_ADMIN_PASSWORD: ${{ secrets.INIT_ADMIN_PASSWORD }}
+          FORCE_SEED: ${{ github.event.inputs.seed }}
+        run: |
+          n=$(npx wrangler d1 execute "$DB_NAME" --remote --json --command "SELECT COUNT(*) AS n FROM users" | jq -r '.[0].results[0].n')
+          if [ "$n" = "0" ] || [ "$FORCE_SEED" = "true" ]; then
+            test -n "$INIT_ADMIN_PASSWORD" || { echo "::error::ตั้ง secret INIT_ADMIN_PASSWORD ก่อน (รหัสผ่านแรกของ admin)"; exit 1; }
+            npx tsx scripts/seed.ts
+            npx wrangler d1 execute "$DB_NAME" --remote --file seed/seed.sql
+          else
+            echo "Database already has $n users; skipping seed."
+          fi
+
+      - name: Build web app
+        if: steps.secrets.outputs.ready == 'true'
+        run: npm run build
+
+      - name: Deploy Worker
+        if: steps.secrets.outputs.ready == 'true'
+        run: npx wrangler deploy | tee deploy.log
+
+      - name: Show URL
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          url=$(grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev' deploy.log | head -1)
+          echo "::notice title=เว็บไซต์::${url:-ดู URL ได้ที่ Cloudflare → Workers & Pages → smart-pvet}"

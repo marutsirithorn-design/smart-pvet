@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { auditLogs, users } from '../db/schema';
-import { hashPassword, verifyPassword } from '../lib/password';
+import { checkPassword, hashPassword } from '../lib/password';
 import {
   clearFailures,
   createSession,
@@ -31,7 +31,7 @@ auth.post('/login', async (c) => {
     return c.json({ error: 'too_many_attempts', message: 'พยายามเข้าสู่ระบบผิดหลายครั้ง กรุณารอ 15 นาที' }, 429);
   }
   const u = (await c.var.db.select().from(users).where(eq(users.id, username)).limit(1))[0];
-  const ok = u && u.isActive && (await verifyPassword(password, u.passwordHash));
+  const ok = u && u.isActive && (await checkPassword(u, password));
   if (!ok) {
     await recordFailure(c, key);
     return c.json({ error: 'invalid_credentials', message: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' }, 401);
@@ -80,7 +80,7 @@ auth.post('/change-password', requireAuth({ allowMustChange: true }), async (c) 
     return c.json({ error: 'weak_password', message: 'รหัสผ่านใหม่ต้องไม่ซ้ำกับชื่อผู้ใช้/รหัสสถานศึกษา' }, 400);
   }
   const u = (await c.var.db.select().from(users).where(eq(users.id, me.id)).limit(1))[0];
-  if (!u || !(await verifyPassword(currentPassword, u.passwordHash))) {
+  if (!u || !(await checkPassword(u, currentPassword))) {
     return c.json({ error: 'wrong_password', message: 'รหัสผ่านปัจจุบันไม่ถูกต้อง' }, 400);
   }
   await c.var.db

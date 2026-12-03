@@ -42,3 +42,20 @@ export function randomToken(bytes = 32): string {
   const b = crypto.getRandomValues(new Uint8Array(bytes));
   return toB64(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
+
+/**
+ * Marker for "initial password = the account id (10-digit school code)". Used for school import and
+ * password reset: the code is public anyway, and hashing 450 passwords at 100k iterations in one
+ * Worker request would exceed CPU limits. Such accounts always have must_change_password = 1.
+ */
+export const INITIAL_PASSWORD = '!initial';
+
+/** Verify a password for an account, honouring the INITIAL_PASSWORD marker. */
+export async function checkPassword(account: { id: string; passwordHash: string }, password: string): Promise<boolean> {
+  if (account.passwordHash === INITIAL_PASSWORD) {
+    const a = enc.encode(password);
+    const b = enc.encode(account.id);
+    return timingSafeEqual(a, b);
+  }
+  return verifyPassword(password, account.passwordHash);
+}

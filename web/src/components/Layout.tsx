@@ -10,7 +10,21 @@ export default function Layout() {
   const [busy, setBusy] = useState(false);
   if (!me) return null;
   const u = me.user;
-  const links = u.role === 'school' ? [{ to: '/school', label: 'สาขาวิชาที่ยื่นประเมิน' }] : [{ to: '/review', label: 'รายการตรวจประเมิน' }];
+  const links =
+    u.role === 'school'
+      ? [{ to: '/school', label: 'สาขาวิชาที่ยื่นประเมิน' }]
+      : u.role === 'admin'
+        ? [
+            { to: '/admin', label: 'ภาพรวม', end: true },
+            { to: '/review', label: 'รายการประเมิน' },
+            { to: '/admin/schools', label: 'สถานศึกษา' },
+            { to: '/admin/users', label: 'กรรมการ' },
+            { to: '/admin/majors', label: 'สาขาวิชา' },
+            { to: '/admin/criteria', label: 'เกณฑ์' },
+            { to: '/admin/settings', label: 'ตั้งค่า' },
+            { to: '/admin/logs', label: 'บันทึก' },
+          ]
+        : [{ to: '/review', label: 'รายการตรวจประเมิน' }];
 
   return (
     <div className="min-h-screen">
@@ -19,11 +33,12 @@ export default function Layout() {
           <Link to="/" className="text-lg font-bold tracking-tight">
             {me.settings.siteTitle}
           </Link>
-          <nav className="flex flex-1 gap-1">
+          <nav className="flex flex-1 flex-wrap gap-1">
             {links.map((l) => (
               <NavLink
                 key={l.to}
                 to={l.to}
+                end={'end' in l && l.end}
                 className={({ isActive }) =>
                   cx('rounded-md px-3 py-1.5 text-[15px]', isActive ? 'bg-white/15 text-white' : 'text-brand-100 hover:bg-white/10')
                 }

@@ -51,4 +51,4 @@ export function useAuth() {
   return v;
 }
 
-export const homeFor = (role: Me['user']['role']) => (role === 'school' ? '/school' : '/review');
+export const homeFor = (role: Me['user']['role']) => (role === 'school' ? '/school' : role === 'admin' ? '/admin' : '/review');

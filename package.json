@@ -17,7 +17,10 @@
     "smoke:phase2": "tsx scripts/smoke-phase2.ts",
     "build": "vite build --config web/vite.config.ts",
     "web:dev": "vite --config web/vite.config.ts",
-    "e2e": "tsx scripts/e2e-ui.ts"
+    "e2e": "tsx scripts/e2e-ui.ts",
+    "smoke:admin": "tsx scripts/smoke-admin.ts",
+    "e2e:admin": "tsx scripts/e2e-admin.ts",
+    "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",

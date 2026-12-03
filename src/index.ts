@@ -4,6 +4,7 @@ import { secureHeaders } from 'hono/secure-headers';
 import * as schema from './db/schema';
 import { purgeExpired } from './lib/session';
 import { loadUser, requireRole, sameOriginJson } from './middleware/auth';
+import adminRoutes from './routes/admin';
 import authRoutes from './routes/auth';
 import reviewRoutes from './routes/review';
 import schoolRoutes from './routes/school';
@@ -24,6 +25,7 @@ app.get('/api/health', (c) => c.json({ ok: true }));
 app.route('/api', authRoutes);
 app.route('/api/school', schoolRoutes);
 app.route('/api/review', reviewRoutes);
+app.route('/api/admin', adminRoutes);
 app.get('/api/admin/health', requireRole('admin'), (c) => c.json({ ok: true, admin: c.var.user!.id }));
 
 app.notFound((c) => (c.req.path.startsWith('/api/') ? c.json({ error: 'not_found' }, 404) : c.text('Not found', 404)));

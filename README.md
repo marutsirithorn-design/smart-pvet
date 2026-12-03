@@ -1,76 +1,110 @@
 # ระบบประเมิน Smart Pvet
 
-Cloudflare Workers (Hono + TypeScript) + D1 (Drizzle ORM) · หน้าเว็บ React (เฟส 3)
+ระบบประเมินสาขาวิชาของสถานศึกษาตามเกณฑ์ Smart Pvet 4 ระดับ
+Cloudflare Workers (Hono + TypeScript) + D1 (Drizzle ORM) · หน้าเว็บ React + Vite + Tailwind (โดเมนเดียวกัน)
 กติกาทั้งหมดของโปรเจกต์อยู่ใน [CLAUDE.md](CLAUDE.md)
 
 ## สถานะ
-- [x] **เฟส 1** โครงโปรเจกต์, ฐานข้อมูล, migration, ระบบ login/logout/me/เปลี่ยนรหัสผ่าน, middleware สิทธิ์, seed, cron ลบ session
-- [x] **เฟส 2** API สถานศึกษา (สาขา ลิงก์ ส่งข้อมูล ดูผล) และกรรมการ (รายการ ตรวจทีละข้อ คัดลอกผลชุด 1 ยืนยันผล คำนวณระดับ)
-- [x] **เฟส 3** หน้าเว็บ React: login, เปลี่ยนรหัสผ่าน, หน้าสถานศึกษา (เลือกสาขา ใส่ลิงก์ 4 แท็บ ส่ง/ส่งซ้ำ ดูผล), หน้ากรรมการ (รายการ + หน้าตรวจ 4 แท็บ สรุปผลทันที บันทึกอัตโนมัติ คัดลอกผลชุด 1 อนุมัติ)
-- [ ] เฟส 4 Admin, รายงาน, deploy จริง
+- [x] **เฟส 1** โครงโปรเจกต์ ฐานข้อมูล login/logout/เปลี่ยนรหัสผ่าน สิทธิ์ seed
+- [x] **เฟส 2** API สถานศึกษาและกรรมการ คำนวณระดับแบบขั้นบันได
+- [x] **เฟส 3** หน้าเว็บสถานศึกษาและกรรมการ (4 แท็บ สรุปผลทันที บันทึกอัตโนมัติ)
+- [x] **เฟส 4** หน้า Admin รายงาน Excel/CSV รายงานพิมพ์/PDF ลบ session อัตโนมัติ deploy อัตโนมัติ
 
-## การคิดระดับ (ขั้นบันได)
-ตรวจจากระดับล่างขึ้นบน ระดับที่ได้คือระดับสูงสุดที่ระดับนั้นและทุกระดับที่ต่ำกว่าผ่านครบทุกข้อ ระดับแรกที่ไม่ครบจะหยุดการไต่ระดับ
+## ลำดับการใช้งานจริง
+1. Admin **เปิดระบบสถานศึกษา** → สถานศึกษาเพิ่มสาขา ใส่ลิงก์ ส่ง/ส่งซ้ำ แก้ไขได้ตลอดที่เปิด
+2. Admin **ปิดระบบสถานศึกษา** แล้ว **เปิดระบบกรรมการชุดที่ 1** → ชุดที่ 1 ตรวจและอนุมัติส่งต่อ
+3. Admin **เปิดระบบกรรมการชุดที่ 2** → ชุดที่ 2 ตรวจ (คัดลอกผลชุด 1 ได้) และอนุมัติผลขั้นสุดท้าย
+4. Admin **เผยแพร่ผล** → สถานศึกษาเห็นผลและข้อเสนอแนะ
+
+**การคิดระดับ (ขั้นบันได):** ตรวจจากระดับล่างขึ้นบน ระดับที่ได้คือระดับสูงสุดที่ระดับนั้นและทุกระดับที่ต่ำกว่าผ่านครบทุกข้อ
 เช่น มาตรฐานครบ + ความเป็นเลิศครบ แต่พัฒนาขาด 1 ข้อ → ได้ระดับมาตรฐาน
 
-## รันในเครื่อง (ต้องมี Node.js 22+)
+---
+
+## ขึ้นระบบจริงบน Cloudflare (ทำครั้งเดียว ผ่านหน้าเว็บทั้งหมด)
+
+### 1. เตรียมบัญชี Cloudflare
+1. สมัคร/เข้าสู่ระบบ https://dash.cloudflare.com
+2. เมนูซ้าย **Workers & Pages** → ถ้าระบบให้ตั้งชื่อ subdomain ของ `workers.dev` ให้ตั้งชื่อ (ครั้งเดียว)
+3. คัดลอก **Account ID** (อยู่ที่แถบขวาของหน้า Workers & Pages หรือหน้า Overview)
+
+### 2. สร้าง API Token
+1. มุมขวาบน รูปโปรไฟล์ → **My Profile** → **API Tokens** → **Create Token**
+2. เลือกเทมเพลต **Edit Cloudflare Workers** → **Use template**
+3. ในส่วน Permissions กด **+ Add more** แล้วเพิ่ม **Account · D1 · Edit**
+4. **Continue to summary** → **Create Token** → คัดลอก token เก็บไว้ (แสดงครั้งเดียว)
+
+### 3. ใส่ Secrets ใน GitHub
+repo `smart-pvet` → **Settings** → **Secrets and variables** → **Actions** → **New repository secret** สร้าง 3 รายการ
+
+| Name | Secret |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | token จากข้อ 2 |
+| `CLOUDFLARE_ACCOUNT_ID` | Account ID จากข้อ 1 |
+| `INIT_ADMIN_PASSWORD` | รหัสผ่านแรกของบัญชี `admin` (ตั้งให้เดายาก ระบบบังคับเปลี่ยนเมื่อเข้าครั้งแรก) |
+
+> อย่าใส่ token หรือรหัสผ่านไว้ในไฟล์ใน repo หรือส่งในแชต
+
+### 4. Deploy
+แท็บ **Actions** → **Deploy to Cloudflare** → **Run workflow** → **Run workflow**
+ระบบจะ: สร้างฐานข้อมูล D1 (ถ้ายังไม่มี) → สร้างตาราง → ใส่ข้อมูลตั้งต้น (admin, สถานศึกษา 115 แห่ง, เกณฑ์) เฉพาะครั้งแรก → build หน้าเว็บ → deploy
+เมื่อเสร็จ ดู URL ในหน้าผลการรัน (กล่อง "เว็บไซต์") เช่น `https://smart-pvet.<ชื่อของคุณ>.workers.dev`
+
+หลังจากนี้ ทุกครั้งที่มีการ push เข้า `main` และ CI ผ่าน ระบบจะ deploy ให้อัตโนมัติ (ข้อมูลเดิมไม่หาย)
+
+### 5. ตั้งค่าเริ่มใช้งาน (เข้าเว็บด้วย `admin`)
+1. **สาขาวิชา** → นำเข้า CSV `ระดับชั้น,ประเภทวิชา,รหัสสาขาวิชา,สาขาวิชา` (ตัวอย่าง `data/majors.example.csv`)
+2. **สถานศึกษา** → ตรวจรายชื่อ / นำเข้าเพิ่มจาก CSV `schoolId,school,province,region`
+3. **กรรมการ** → เพิ่มกรรมการชุดที่ 1 / 2 → คลิกชื่อ → เลือกสถานศึกษาที่รับผิดชอบ → บันทึกการมอบหมาย
+4. **ตั้งค่า** → ชื่อระบบ รอบการประเมิน ประกาศ
+5. **ภาพรวม** → เปิดระบบสถานศึกษา แล้วแจ้งสถานศึกษาให้ login ด้วยรหัส 10 หลัก (รหัสผ่านแรก = รหัสเดียวกัน)
+
+หมายเหตุ: ข้อมูลตั้งต้น `data/schools.csv` มีรหัส `1310100818` ซ้ำ 2 แห่ง ระบบนำเข้าแห่งแรก (ตั้งตรงจิตรบริหารธุรกิจ) ให้เพิ่มวิทยาลัยเทคโนโลยีพระนครพณิชยการด้วยรหัสที่ถูกต้องในหน้า สถานศึกษา
+
+---
+
+## หน้าที่ของ Admin
+| เมนู | ทำอะไรได้ |
+|---|---|
+| ภาพรวม | สวิตช์เปิด/ปิด 3 ระบบ + เผยแพร่ผล, สถิติ, ผลแยกตามภาค, ดาวน์โหลด Excel/CSV, คำนวณผลใหม่, รายงานพิมพ์/PDF |
+| รายการประเมิน | ทุกรายการทุกสถานะ · เปิดรายการ → เปลี่ยนสถานะ (ปลดล็อก/ย้อนขั้น) ล้างผลการตรวจ ลบ ดูประวัติ |
+| สถานศึกษา | ค้นหา เพิ่ม แก้ไข ปิดใช้งาน รีเซ็ตรหัสผ่าน (= รหัส 10 หลัก) ลบ นำเข้า CSV |
+| กรรมการ | เพิ่ม แก้ไข บทบาท ปิดใช้งาน ตั้งรหัสผ่าน ลบ มอบหมายสถานศึกษา |
+| สาขาวิชา | นำเข้า CSV, จัดการระดับชั้น / ประเภทวิชา / สาขาวิชา |
+| เกณฑ์ | เพิ่ม แก้ไข ลบ ระดับ ข้อ ข้อย่อย และเงื่อนไข "ทุกข้อย่อย / ข้อใดข้อหนึ่ง" |
+| ตั้งค่า | ชื่อระบบ รอบการประเมิน ประกาศ ให้สถานศึกษาเห็นข้อเสนอแนะชุดที่ 1 |
+| บันทึก | ประวัติการเข้าระบบและการแก้ไขของผู้ดูแล |
+
+---
+
+## สำหรับนักพัฒนา (ไม่บังคับ ต้องมี Node.js 22+)
 ```bash
 npm install
 npm run db:migrate:local
-INIT_ADMIN_PASSWORD='ตั้งรหัสผ่าน admin' npm run seed:local
-npm run dev                      # build หน้าเว็บ + เปิดที่ http://localhost:8787
-ADMIN_PW='รหัสเดียวกัน' npm run smoke   # ทดสอบเฟส 1 (อีกหน้าต่าง)
-npm run fixtures:local && npm run smoke:phase2   # ทดสอบเฟส 2 (ข้อมูลทดสอบ: กรรมการ rev1/app2 รหัส Review#2569)
-CHROME_PATH=/path/to/chrome npm run e2e          # ทดสอบหน้าเว็บด้วยเบราว์เซอร์ (หลังเฟส 2)
-npm run typecheck && npm test
+INIT_ADMIN_PASSWORD='test-admin-pw' npm run seed:local    # Windows: $env:INIT_ADMIN_PASSWORD="test-admin-pw"; npm run seed:local
+npm run fixtures:local      # ข้อมูลทดสอบ: สาขาตัวอย่าง + กรรมการ rev1/app2 (รหัส Review#2569) ดูแลสถานศึกษา 1316100039
+npm run dev                 # build หน้าเว็บ + http://localhost:8787
+npm run web:dev             # (ไม่บังคับ) แก้หน้าเว็บแบบเห็นผลทันที http://localhost:5173 (เปิด wrangler dev ค้างไว้)
 ```
+ทดสอบ (เปิด `npm run dev` ไว้ในอีกหน้าต่าง บนฐานข้อมูลที่เพิ่ง seed):
+```bash
+npm run typecheck && npm test
+ADMIN_PW='test-admin-pw' npm run smoke       # เฟส 1 (เปลี่ยนรหัส admin เป็น Admin#Pvet2569)
+npm run smoke:phase2                          # เฟส 2
+npm run smoke:admin                           # เฟส 4 API
+CHROME_PATH=/path/to/chrome npm run e2e       # หน้าเว็บสถานศึกษา/กรรมการ
+CHROME_PATH=/path/to/chrome npm run e2e:admin # หน้าเว็บ Admin
+```
+GitHub Actions (**CI**) รันทั้งหมดนี้บน Workers runtime ทุกครั้งที่ push
 
-## ลองใช้หน้าเว็บในเครื่อง
-หลัง `npm run dev` เปิด http://localhost:8787
-- สถานศึกษา: รหัส 10 หลัก เช่น `1335100015` รหัสผ่านแรก = รหัสเดียวกัน
-- กรรมการทดสอบ (หลัง `npm run fixtures:local`): `rev1` (ชุด 1), `app2` (ชุด 2) รหัส `Review#2569` ได้รับมอบหมายสถานศึกษา `1316100039`
-- เปิด/ปิดระบบ (ก่อนมีหน้า Admin ในเฟส 4):
-  `npx wrangler d1 execute smart-pvet-db --local --command "UPDATE settings SET value='0' WHERE key='school_open'"`
-  (คีย์: `school_open`, `l1_open`, `l2_open`, `results_published`)
-- แก้หน้าเว็บแบบเห็นผลทันที: เปิด `npx wrangler dev` ค้างไว้ แล้วรัน `npm run web:dev` → http://localhost:5173
-
-## ข้อมูลตั้งต้น (`data/`)
-| ไฟล์ | คอลัมน์ |
-|---|---|
-| `schools.csv` | `schoolId,school,province,region` → บัญชีสถานศึกษา (รหัสผ่านแรก = รหัส 10 หลัก) |
-| `criteria.csv` | `level,level_en,item_no,title,logic,sub_code,sub_text` (logic = `all` หรือ `any`) |
-| `majors.csv` (ไม่บังคับ) | `ระดับชั้น,ประเภทวิชา,รหัสสาขาวิชา,สาขาวิชา` ดูตัวอย่าง `majors.example.csv` |
-
-หมายเหตุ: `schools.csv` มีรหัส `1310100818` ซ้ำ 2 แห่ง ระบบนำเข้าแห่งแรก (ตั้งตรงจิตรบริหารธุรกิจ)
-
-## API (เฟส 2)
-ทุก POST ต้องส่ง `content-type: application/json`
-
-**สถานศึกษา** (`/api/school`)
-| method | path | หมายเหตุ |
-|---|---|---|
-| GET | `/options` | dropdown ระดับชั้น / ประเภทวิชา / สาขาวิชา |
-| GET | `/assessments` | สาขาวิชาของฉันในรอบปัจจุบัน + จำนวนลิงก์ + ผล (เมื่อประเมินเสร็จและ Admin เผยแพร่ผลแล้ว) |
-| POST | `/assessments` `{majorId}` | เพิ่มสาขาวิชา |
-| GET | `/assessments/:id` | เกณฑ์ทั้งหมด + ลิงก์ (+ ผลและข้อเสนอแนะเมื่อประเมินเสร็จและ Admin เผยแพร่ผลแล้ว) |
-| POST | `/assessments/:id/evidence` `{items:[{subId,url}]}` | บันทึกลิงก์ (url ว่าง = ลบ) ได้ตลอดที่ระบบสถานศึกษาเปิด |
-| POST | `/assessments/:id/submit` | ส่งข้อมูล / ส่งซ้ำ |
-| POST | `/assessments/:id/delete` | ลบสาขา ได้ตลอดที่ระบบสถานศึกษาเปิด |
-
-**กรรมการ / admin** (`/api/review`) — บันทึกผล/คัดลอก/ยืนยัน ได้เมื่อ **ปิดระบบสถานศึกษาแล้ว** และเปิดระบบของกรรมการชุดนั้น
-| method | path | หมายเหตุ |
-|---|---|---|
-| GET | `/assessments?status=&q=&round=` | เฉพาะสถานศึกษาที่ได้รับมอบหมาย (admin เห็นทั้งหมด) |
-| GET | `/assessments/:id` | รายละเอียด + ผลชุด 1 (+ ผลชุด 2 สำหรับชุด 2/admin) + สรุปแต่ละระดับ + `editableStage` |
-| POST | `/assessments/:id/marks` `{items:[{subId,result,comment}]}` | บันทึก มี/ไม่มี + ข้อเสนอแนะ (กี่ข้อก็ได้ในครั้งเดียว) ได้สรุประดับกลับมาทันที |
-| POST | `/assessments/:id/copy-l1` | ชุด 2: คัดลอกผลชุด 1 มาข้อที่ยังไม่ได้ตรวจ |
-| POST | `/assessments/:id/approve` `{remark}` | ยืนยันผล: ชุด 1 → `approved_l1`, ชุด 2 → `final_approved` (ต้องตรวจครบทุกข้อที่มีลิงก์) |
-
-## API (เฟส 1)
-| method | path | สิทธิ์ |
-|---|---|---|
-| POST | `/api/login` `{username,password}` | ทุกคน |
-| POST | `/api/logout` | ทุกคน |
-| GET | `/api/me` | login แล้ว |
-| POST | `/api/change-password` `{currentPassword,newPassword}` | login แล้ว |
-| GET | `/api/admin/health` | admin |
+### โครงสร้าง
+```
+src/index.ts            Worker: API + cron ลบ session หมดอายุ (02:00 น.)
+src/routes/             auth, school, review (กรรมการ), admin
+src/lib/                session, password, settings, criteria, assessments
+src/utils/              evaluator (คิดระดับ ใช้ร่วมกับหน้าเว็บ), validation (Zod), csv
+src/db/schema.ts        Drizzle schema → migrations/
+web/src/                React app (pages/, pages/admin/, components/)
+scripts/                seed, test fixtures, smoke/e2e tests
+data/                   ข้อมูลตั้งต้น (schools.csv, criteria.csv, majors.example.csv)
+```

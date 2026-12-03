@@ -13,6 +13,8 @@ Admin controls everything. UI language: Thai.
 - Frontend (phase 3): React + Vite + TypeScript + Tailwind, served by Workers Assets on the same origin.
 - Auth: D1-backed sessions, cookie `sid` with `HttpOnly; Secure; SameSite=Lax`. Only a SHA-256 hash of the
   session token is stored. Passwords: PBKDF2-SHA256 via Web Crypto, 100,000 iterations (Workers maximum).
+  School accounts created by seed/import/reset store the marker `!initial` (= initial password is the
+  10-digit code, `must_change_password` = 1) so bulk imports stay within Worker CPU limits; see `checkPassword`.
 - Web Standard APIs only in `src/` (no `fs`, node `crypto`, `bcrypt`). Node APIs are allowed only in `scripts/`.
 
 ## Roles
@@ -74,3 +76,4 @@ Admin controls everything. UI language: Thai.
 3. Frontend (React + Vite + Tailwind): login, change password, school pages, committee dashboard + review page (4 level tabs).
 4. Admin (switches, criteria CRUD, schools/users/assignments, majors import, unlock/reset), Excel/CSV export,
    PDF-friendly report, cron cleanup of sessions, Workers Assets, GitHub Actions deploy.
+All four phases are done (2026-12-03). Deploy: `.github/workflows/deploy.yml` (after CI on main).

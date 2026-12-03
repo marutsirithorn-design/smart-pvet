@@ -16,33 +16,8 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { DEFAULT_SETTINGS } from '../src/lib/settings';
-import { hashPassword } from '../src/lib/password';
-
-function parseCsv(text: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = '';
-  let q = false;
-  text = text.replace(/^﻿/, '');
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (q) {
-      if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
-      else if (ch === '"') q = false;
-      else cell += ch;
-    } else if (ch === '"') q = true;
-    else if (ch === ',') { row.push(cell); cell = ''; }
-    else if (ch === '\n' || ch === '\r') {
-      if (ch === '\r' && text[i + 1] === '\n') i++;
-      row.push(cell); cell = '';
-      if (row.some((c) => c.trim() !== '')) rows.push(row.map((c) => c.trim()));
-      row = [];
-    } else cell += ch;
-  }
-  row.push(cell);
-  if (row.some((c) => c.trim() !== '')) rows.push(row.map((c) => c.trim()));
-  return rows;
-}
+import { parseCsv } from '../src/utils/csv';
+import { hashPassword, INITIAL_PASSWORD } from '../src/lib/password';
 
 const q = (v: string | number | null) =>
   v === null ? 'NULL' : typeof v === 'number' ? String(v) : `'${v.replace(/'/g, "''")}'`;
@@ -74,11 +49,10 @@ async function main() {
     if (seen.has(code)) { skipped.push(`duplicate code ${code}: kept "${seen.get(code)}", skipped "${name}"`); continue; }
     seen.set(code, name);
   }
-  const hashes = await Promise.all([...seen.keys()].map((code) => hashPassword(code)));
-  [...seen.entries()].forEach(([code, name], i) => {
+  [...seen.entries()].forEach(([code, name]) => {
     const r = schoolRows.find((x) => x[0] === code && x[1] === name)!;
     out.push(
-      `INSERT OR IGNORE INTO users (id, role, name, province, region, password_hash, must_change_password) VALUES (${q(code)}, 'school', ${q(name)}, ${q(r[2] ?? '')}, ${q(r[3] ?? '')}, ${q(hashes[i])}, 1);`,
+      `INSERT OR IGNORE INTO users (id, role, name, province, region, password_hash, must_change_password) VALUES (${q(code)}, 'school', ${q(name)}, ${q(r[2] ?? '')}, ${q(r[3] ?? '')}, ${q(INITIAL_PASSWORD)}, 1);`,
     );
   });
 

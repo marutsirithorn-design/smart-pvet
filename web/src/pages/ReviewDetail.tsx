@@ -1,6 +1,8 @@
 import { calculateAssessmentResult, type Mark as EvalMark } from '@shared/evaluator';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
+import { useAuth } from '../auth';
+import { AdminAssessmentTools } from './admin/AdminMisc';
 import { api, ApiError, type Mark, type ReviewDetail } from '../api';
 import { AssessmentHeader, LevelSummary, levelTabLabel, MarkPill, OpenLink, SubLabel } from '../components/assessment';
 import { Alert, Button, Card, cx, inputCls, Loading, Tabs } from '../components/ui';
@@ -10,6 +12,8 @@ type SaveState = 'saving' | 'saved' | 'error';
 
 export default function ReviewDetailPage() {
   const { id } = useParams();
+  const { me } = useAuth();
+  const nav = useNavigate();
   const [data, setData] = useState<ReviewDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [marks, setMarks] = useState<Record<number, Entry>>({});
@@ -160,6 +164,7 @@ export default function ReviewDetailPage() {
     <>
       <div className="mb-3 text-sm"><Link to="/review" className="text-brand-700 hover:underline">← รายการตรวจประเมิน</Link></div>
       <AssessmentHeader a={a} showResult={a.status === 'final_approved'} />
+      {me?.user.role === 'admin' && <AdminAssessmentTools id={a.id} status={a.status} onChanged={load} onDeleted={() => nav('/review', { replace: true })} />}
       {!editable && data.lockedReason && <Alert tone="warning" className="mb-4">ดูได้อย่างเดียว: {data.lockedReason}</Alert>}
       {msg && <Alert tone={msg.tone} className="mb-4">{msg.text}</Alert>}
 
