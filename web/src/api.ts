@@ -97,6 +97,7 @@ export interface AssessmentInfo {
   majorCode: string;
   majorName: string;
   categoryName: string;
+  occupationGroupName: string | null;
   eduLevelName: string;
   status: Status;
   statusLabel: string;
@@ -108,6 +109,7 @@ export interface SchoolListItem {
   id: number;
   eduLevelName: string;
   categoryName: string;
+  occupationGroupName: string | null;
   majorCode: string;
   majorName: string;
   status: Status;
@@ -125,7 +127,8 @@ export interface SchoolList {
 export interface SchoolOptions {
   eduLevels: { id: number; name: string }[];
   categories: { id: number; name: string }[];
-  majors: { id: number; eduLevelId: number; categoryId: number; code: string; name: string }[];
+  occupationGroups: { id: number; name: string }[];
+  majors: { id: number; eduLevelId: number; categoryId: number; occupationGroupId: number | null; code: string; name: string }[];
 }
 export interface SchoolDetail {
   assessment: AssessmentInfo;

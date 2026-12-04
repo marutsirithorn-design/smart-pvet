@@ -16,11 +16,12 @@ async function main() {
   const out = ['-- test fixtures (local only)'];
   const rows = readFileSync('data/majors.example.csv', 'utf8').replace(/^﻿/, '').trim().split(/\r?\n/).slice(1);
   for (const line of rows) {
-    const [edu, cat, code, name] = line.split(',').map((x) => x.trim());
+    const [edu, cat, group, code, name] = line.split(',').map((x) => x.trim());
     out.push(`INSERT OR IGNORE INTO edu_levels (name) VALUES (${q(edu)});`);
     out.push(`INSERT OR IGNORE INTO categories (name) VALUES (${q(cat)});`);
+    out.push(`INSERT OR IGNORE INTO occupation_groups (name) VALUES (${q(group)});`);
     out.push(
-      `INSERT OR IGNORE INTO majors (edu_level_id, category_id, code, name) SELECT e.id, c.id, ${q(code)}, ${q(name)} FROM edu_levels e, categories c WHERE e.name = ${q(edu)} AND c.name = ${q(cat)};`,
+      `INSERT OR IGNORE INTO majors (edu_level_id, category_id, occupation_group_id, code, name) SELECT e.id, c.id, g.id, ${q(code)}, ${q(name)} FROM edu_levels e, categories c, occupation_groups g WHERE e.name = ${q(edu)} AND c.name = ${q(cat)} AND g.name = ${q(group)};`,
     );
   }
   const users: [string, string, string][] = [

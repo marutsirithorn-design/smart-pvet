@@ -124,7 +124,7 @@ export default function ReviewList() {
                     </td>
                     <td className="px-4 py-3">
                       {a.majorCode && <span className="text-slate-500">{a.majorCode} </span>}{a.majorName}
-                      <div className="text-sm text-slate-500">{a.eduLevelName} · {a.categoryName}</div>
+                      <div className="text-sm text-slate-500">{a.eduLevelName} · {a.categoryName}{a.occupationGroupName ? ` · ${a.occupationGroupName}` : ''}</div>
                     </td>
                     <td className="px-4 py-3">
                       <StatusBadge status={a.status} label={a.statusLabel} />

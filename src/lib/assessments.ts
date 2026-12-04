@@ -1,5 +1,5 @@
 import { and, eq, sql } from 'drizzle-orm';
-import { approvalLogs, assessmentItems, assessments, assignments, categories, eduLevels, majors, users } from '../db/schema';
+import { approvalLogs, assessmentItems, assessments, assignments, categories, eduLevels, majors, occupationGroups, users } from '../db/schema';
 import type { AppEnv, SessionUser } from '../types';
 import { calculateAssessmentResult, type EvaluationResult, type Mark } from '../utils/evaluator';
 import { type LevelNode, toEvalLevels } from './criteria';
@@ -21,6 +21,7 @@ export const assessmentFields = {
   majorCode: majors.code,
   majorName: majors.name,
   categoryName: categories.name,
+  occupationGroupName: occupationGroups.name,
   eduLevelName: eduLevels.name,
   status: assessments.status,
   resultLevelId: assessments.resultLevelId,
@@ -39,7 +40,8 @@ export const assessmentQuery = (db: Db) =>
     .innerJoin(users, eq(users.id, assessments.schoolId))
     .innerJoin(majors, eq(majors.id, assessments.majorId))
     .innerJoin(categories, eq(categories.id, majors.categoryId))
-    .innerJoin(eduLevels, eq(eduLevels.id, majors.eduLevelId));
+    .innerJoin(eduLevels, eq(eduLevels.id, majors.eduLevelId))
+    .leftJoin(occupationGroups, eq(occupationGroups.id, majors.occupationGroupId));
 
 export type AssessmentRow = Awaited<ReturnType<ReturnType<typeof assessmentQuery>['execute']>>[number];
 

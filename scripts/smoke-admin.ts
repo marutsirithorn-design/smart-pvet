@@ -61,7 +61,10 @@ async function main() {
   check((await new Client().post('/api/login', { username: '9999999999', password: '9999999999' })).status === 200, 'code works again after reset');
   r = await a.post('/api/admin/schools/import', { csv: 'schoolId,school,province,region\n9999999998,วิทยาลัยนำเข้า,เชียงใหม่,เหนือ\n9999999999,วิทยาลัยทดสอบระบบ (แก้ชื่อ),ทดสอบ,กลาง\nbad,row\n9999999998,ซ้ำ,,\n' });
   check(r.json.imported === 2 && r.json.skipped.length === 2, 'CSV import: 2 imported, 2 skipped', r.json);
+  r = await a.get('/api/admin/schools?q=1316100039');
+  check(r.json.schools[0]?.programs === 1 && r.json.schools[0]?.reviewers === 2, 'school list counts programs and reviewers correctly', r.json.schools[0]);
   r = await a.get('/api/admin/schools?q=9999999999');
+  check(r.json.schools[0]?.programs === 0, 'school without programs shows 0');
   check(r.json.schools[0]?.name === 'วิทยาลัยทดสอบระบบ (แก้ชื่อ)' && r.json.schools[0].initialPassword === true, 'import updates name, keeps password state');
   r = await a.post('/api/admin/schools/9999999998', { name: 'วิทยาลัยนำเข้า', province: 'เชียงใหม่', region: 'เหนือ', isActive: false });
   check((await new Client().post('/api/login', { username: '9999999998', password: '9999999998' })).status === 401, 'deactivated school cannot log in');
@@ -87,8 +90,15 @@ async function main() {
   console.log('majors');
   r = await a.post('/api/admin/majors/import', { csv: 'ระดับชั้น,ประเภทวิชา,รหัสสาขาวิชา,สาขาวิชา\nปวส.,พาณิชยกรรม,30201,การบัญชี\nปวช.,อุตสาหกรรม,20101,ช่างยนต์\nปวช.,ศิลปกรรม,ช่างภาพ\nx,,\n' });
   check(r.json.imported === 3 && r.json.skipped.length === 1, 'majors import (3-column row without code accepted)', r.json);
+  r = await a.post('/api/admin/majors/import', { csv: 'หลักสูตร,ประเภทวิชา,กลุ่มอาชีพ,รหัสสาขาวิชา,สาขาวิชา\nหลักสูตร ปวส.67,อุตสาหกรรม,อุตสาหกรรมไฟฟ้า,,ไฟฟ้ากำลัง\nหลักสูตร ปวส.67,อุตสาหกรรม,อุตสาหกรรมไฟฟ้า,31002,อิเล็กทรอนิกส์\n' });
+  check(r.json.imported === 2 && r.json.skipped.length === 0, 'majors import new 5-column format (with occupation group)', r.json);
   r = await a.get('/api/admin/majors');
+  const grp = r.json.occupationGroups.find((g: any) => g.name === 'อุตสาหกรรมไฟฟ้า');
+  check(!!grp && grp.used === 2 && r.json.majors.find((m: any) => m.name === 'อิเล็กทรอนิกส์')?.occupationGroupId === grp.id, 'occupation group created and linked');
+  check(r.json.eduLevels.some((e: any) => e.name === 'หลักสูตร ปวช.67') && r.json.eduLevels.some((e: any) => e.name === 'หลักสูตร ปวส.67'), 'curricula ปวช.67 / ปวส.67 seeded by migration');
+  check((await a.post(`/api/admin/occupation-groups/${grp.id}/delete`)).status === 409, 'cannot delete an occupation group with majors');
   const used = r.json.majors.find((m: any) => m.name === 'ช่างยนต์' && m.used > 0);
+  check(r.json.majors.filter((m: any) => m.used > 0).length === 1 && used?.used === 1, 'major usage counts are exact (only ช่างยนต์ used once)', r.json.majors.map((m: any) => [m.name, m.used]));
   check(!!used && r.json.categories.some((c: any) => c.name === 'ศิลปกรรม'), 'majors list with usage');
   check((await a.post(`/api/admin/majors/${used.id}/delete`)).status === 409, 'cannot delete a major in use');
   const cat = r.json.categories.find((c: any) => c.name === 'ศิลปกรรม');

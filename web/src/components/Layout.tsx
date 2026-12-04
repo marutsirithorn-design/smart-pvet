@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router';
 import { ROLE_LABEL } from '../api';
 import { useAuth } from '../auth';
+import { BrandMark } from './brand';
 import { cx } from './ui';
 
 export default function Layout() {
@@ -10,7 +11,7 @@ export default function Layout() {
   const [busy, setBusy] = useState(false);
   if (!me) return null;
   const u = me.user;
-  const links =
+  const links: { to: string; label: string; end?: boolean }[] =
     u.role === 'school'
       ? [{ to: '/school', label: 'สาขาวิชาที่ยื่นประเมิน' }]
       : u.role === 'admin'
@@ -28,19 +29,23 @@ export default function Layout() {
 
   return (
     <div className="min-h-screen">
-      <header className="bg-brand-700 text-white shadow">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
-          <Link to="/" className="text-lg font-bold tracking-tight">
-            {me.settings.siteTitle}
+      <header className="sticky top-0 z-30 border-b border-brand-100 bg-white/85 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2.5">
+          <Link to="/" className="flex items-center gap-2.5">
+            <BrandMark className="h-9 w-9" />
+            <span className="leading-tight">
+              <span className="block text-[15px] font-semibold text-brand-800">{me.settings.siteTitle}</span>
+              <span className="block text-xs text-slate-500">รอบการประเมิน {me.settings.round}</span>
+            </span>
           </Link>
           <nav className="flex flex-1 flex-wrap gap-1">
             {links.map((l) => (
               <NavLink
                 key={l.to}
                 to={l.to}
-                end={'end' in l && l.end}
+                end={l.end}
                 className={({ isActive }) =>
-                  cx('rounded-md px-3 py-1.5 text-[15px]', isActive ? 'bg-white/15 text-white' : 'text-brand-100 hover:bg-white/10')
+                  cx('rounded-lg px-3 py-1.5 text-[15px] transition-colors', isActive ? 'bg-brand-100 font-medium text-brand-800' : 'text-slate-600 hover:bg-brand-50 hover:text-brand-700')
                 }
               >
                 {l.label}
@@ -49,22 +54,21 @@ export default function Layout() {
           </nav>
           <div className="flex items-center gap-3 text-sm">
             <div className="text-right leading-tight">
-              <div className="font-medium">{u.name}</div>
-              <div className="text-brand-100">
-                {ROLE_LABEL[u.role]} · รอบ {me.settings.round}
-              </div>
+              <div className="font-medium text-slate-800">{u.name}</div>
+              <div className="text-slate-500">{ROLE_LABEL[u.role]}</div>
             </div>
-            <Link to="/change-password" className="rounded-md px-2 py-1 text-brand-100 hover:bg-white/10">
+            <Link to="/change-password" className="rounded-lg px-2 py-1 text-brand-700 hover:bg-brand-50">
               เปลี่ยนรหัสผ่าน
             </Link>
             <button
               disabled={busy}
               onClick={async () => {
                 setBusy(true);
+                // leave the guarded page first, otherwise the route guard redirects to /login
+                nav('/', { replace: true });
                 await logout();
-                nav('/login', { replace: true });
               }}
-              className="rounded-md bg-white px-3 py-1.5 font-medium text-brand-700 hover:bg-brand-50 disabled:opacity-60"
+              className="rounded-lg bg-brand-600 px-3 py-1.5 font-medium text-white hover:bg-brand-700 disabled:opacity-60"
             >
               ออกจากระบบ
             </button>

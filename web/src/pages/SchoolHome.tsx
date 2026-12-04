@@ -12,6 +12,7 @@ export default function SchoolHome() {
   const [error, setError] = useState<string | null>(null);
   const [edu, setEdu] = useState('');
   const [cat, setCat] = useState('');
+  const [grp, setGrp] = useState('');
   const [major, setMajor] = useState('');
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
@@ -30,14 +31,23 @@ export default function SchoolHome() {
     load();
   }, [load]);
 
+  // cascading dropdowns: หลักสูตร -> ประเภทวิชา -> กลุ่มอาชีพ -> สาขาวิชา
+  const NO_GROUP = 'none';
+  const inEdu = useMemo(() => (opts && edu ? opts.majors.filter((m) => String(m.eduLevelId) === edu) : []), [opts, edu]);
   const catOptions = useMemo(() => {
-    if (!opts || !edu) return [];
-    const ids = new Set(opts.majors.filter((m) => String(m.eduLevelId) === edu).map((m) => m.categoryId));
-    return opts.categories.filter((c) => ids.has(c.id));
-  }, [opts, edu]);
+    const ids = new Set(inEdu.map((m) => m.categoryId));
+    return (opts?.categories ?? []).filter((c) => ids.has(c.id));
+  }, [opts, inEdu]);
+  const inCat = useMemo(() => inEdu.filter((m) => String(m.categoryId) === cat), [inEdu, cat]);
+  const grpOptions = useMemo(() => {
+    const ids = new Set(inCat.map((m) => m.occupationGroupId));
+    const list = (opts?.occupationGroups ?? []).filter((g) => ids.has(g.id)).map((g) => ({ id: String(g.id), name: g.name }));
+    if (ids.has(null)) list.push({ id: NO_GROUP, name: '(ไม่ระบุกลุ่มอาชีพ)' });
+    return list;
+  }, [opts, inCat]);
   const majorOptions = useMemo(
-    () => (opts && edu && cat ? opts.majors.filter((m) => String(m.eduLevelId) === edu && String(m.categoryId) === cat) : []),
-    [opts, edu, cat],
+    () => (grp ? inCat.filter((m) => (grp === NO_GROUP ? m.occupationGroupId === null : String(m.occupationGroupId) === grp)) : []),
+    [inCat, grp],
   );
 
   async function add(e: FormEvent) {
@@ -68,21 +78,27 @@ export default function SchoolHome() {
           {opts.majors.length === 0 ? (
             <Alert tone="warning">ผู้ดูแลระบบยังไม่ได้นำเข้าข้อมูลสาขาวิชา</Alert>
           ) : (
-            <form onSubmit={add} className="grid gap-3 md:grid-cols-[1fr_1fr_1.5fr_auto] md:items-end">
-              <Field label="ระดับชั้น">
-                <select className={inputCls} value={edu} required onChange={(e) => { setEdu(e.target.value); setCat(''); setMajor(''); }}>
+            <form onSubmit={add} className="grid gap-3 md:grid-cols-2 lg:grid-cols-[1fr_1fr_1.2fr_1.4fr_auto] lg:items-end">
+              <Field label="หลักสูตร">
+                <select className={inputCls} value={edu} required onChange={(e) => { setEdu(e.target.value); setCat(''); setGrp(''); setMajor(''); }}>
                   <option value="">— เลือก —</option>
                   {opts.eduLevels.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                 </select>
               </Field>
               <Field label="ประเภทวิชา">
-                <select className={inputCls} value={cat} required disabled={!edu} onChange={(e) => { setCat(e.target.value); setMajor(''); }}>
+                <select className={inputCls} value={cat} required disabled={!edu} onChange={(e) => { setCat(e.target.value); setGrp(''); setMajor(''); }}>
                   <option value="">— เลือก —</option>
                   {catOptions.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                 </select>
               </Field>
+              <Field label="กลุ่มอาชีพ">
+                <select className={inputCls} value={grp} required disabled={!cat} onChange={(e) => { setGrp(e.target.value); setMajor(''); }}>
+                  <option value="">— เลือก —</option>
+                  {grpOptions.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </select>
+              </Field>
               <Field label="สาขาวิชา">
-                <select className={inputCls} value={major} required disabled={!cat} onChange={(e) => setMajor(e.target.value)}>
+                <select className={inputCls} value={major} required disabled={!grp} onChange={(e) => setMajor(e.target.value)}>
                   <option value="">— เลือก —</option>
                   {majorOptions.map((x) => <option key={x.id} value={x.id}>{x.code ? `${x.code} ` : ''}{x.name}</option>)}
                 </select>
@@ -102,7 +118,7 @@ export default function SchoolHome() {
           <table className="w-full text-left text-[15px]">
             <thead className="bg-slate-50 text-sm text-slate-600">
               <tr>
-                <th className="px-4 py-3 font-semibold">ระดับชั้น / ประเภทวิชา</th>
+                <th className="px-4 py-3 font-semibold">หลักสูตร / ประเภทวิชา / กลุ่มอาชีพ</th>
                 <th className="px-4 py-3 font-semibold">สาขาวิชา</th>
                 <th className="px-4 py-3 font-semibold">ลิงก์หลักฐาน</th>
                 <th className="px-4 py-3 font-semibold">สถานะ</th>
@@ -113,7 +129,7 @@ export default function SchoolHome() {
             <tbody className="divide-y divide-slate-100">
               {list.assessments.map((a) => (
                 <tr key={a.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3">{a.eduLevelName}<div className="text-sm text-slate-500">{a.categoryName}</div></td>
+                  <td className="px-4 py-3">{a.eduLevelName}<div className="text-sm text-slate-500">{a.categoryName}{a.occupationGroupName ? ` · ${a.occupationGroupName}` : ''}</div></td>
                   <td className="px-4 py-3 font-medium">{a.majorCode && <span className="text-slate-500">{a.majorCode} </span>}{a.majorName}</td>
                   <td className="px-4 py-3 whitespace-nowrap">
                     <div className="mb-1 h-1.5 w-28 rounded-full bg-slate-200">

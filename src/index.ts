@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
 import * as schema from './db/schema';
 import { purgeExpired } from './lib/session';
+import { getSettings } from './lib/settings';
 import { loadUser, requireRole, sameOriginJson } from './middleware/auth';
 import adminRoutes from './routes/admin';
 import authRoutes from './routes/auth';
@@ -22,6 +23,19 @@ app.use('/api/*', sameOriginJson);
 app.use('/api/*', loadUser);
 
 app.get('/api/health', (c) => c.json({ ok: true }));
+/** Landing-page data (no login needed; nothing sensitive). */
+app.get('/api/public', async (c) => {
+  const s = await getSettings(c.var.db);
+  return c.json({
+    siteTitle: s.site_title,
+    round: s.round,
+    heroTitle: s.hero_title,
+    heroSubtitle: s.hero_subtitle,
+    logos: [s.logo_left_url, s.logo_right_url].filter((u) => /^https?:\/\//i.test(u)),
+    contact: s.contact,
+    open: { school: s.school_open === '1', l1: s.l1_open === '1', l2: s.l2_open === '1', results: s.results_published === '1' },
+  });
+});
 app.route('/api', authRoutes);
 app.route('/api/school', schoolRoutes);
 app.route('/api/review', reviewRoutes);

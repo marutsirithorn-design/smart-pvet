@@ -64,7 +64,7 @@ async function main() {
   check((await s.get('/api/school/assessments')).status === 403, 'school blocked until password changed');
   await s.post('/api/change-password', { currentPassword: SCHOOL, newPassword: 'School#2569y' });
   let r = await s.get('/api/school/options');
-  check(r.status === 200 && r.json.majors.length >= 3 && r.json.eduLevels.length >= 2, 'dropdown options (edu levels, categories, majors)');
+  check(r.status === 200 && r.json.majors.length >= 3 && r.json.eduLevels.length >= 2 && r.json.occupationGroups.length >= 3 && r.json.majors.every((m: any) => m.occupationGroupId), 'dropdown options (curricula, categories, occupation groups, majors)');
   const major = r.json.majors.find((m: any) => m.name === 'ช่างยนต์');
   const major2 = r.json.majors.find((m: any) => m.name === 'การบัญชี');
   r = await s.post('/api/school/assessments', { majorId: major.id });

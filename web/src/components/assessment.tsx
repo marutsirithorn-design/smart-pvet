@@ -12,8 +12,12 @@ export function AssessmentHeader({ a, showResult, extra }: { a: AssessmentInfo; 
         {a.region && ` · ภาค${a.region}`}
       </div>
       <h1 className="mt-1 text-xl font-bold text-slate-900 md:text-2xl">
-        {a.eduLevelName} · {a.categoryName} · สาขาวิชา{a.majorName}
+        สาขาวิชา{a.majorName}
       </h1>
+      <div className="mt-0.5 text-[15px] text-slate-600">
+        {a.eduLevelName} · ประเภทวิชา{a.categoryName}
+        {a.occupationGroupName && ` · กลุ่มอาชีพ${a.occupationGroupName}`}
+      </div>
       <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-slate-600">
         <StatusBadge status={a.status} label={a.statusLabel} />
         <span>รอบ {a.round}</span>

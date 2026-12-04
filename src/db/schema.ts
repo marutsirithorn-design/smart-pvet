@@ -60,9 +60,10 @@ export const assignments = sqliteTable(
 );
 
 // ---------------------------------------------------------------- dropdown master data
+// หลักสูตร (table name kept from v1): e.g. "หลักสูตร ปวช.67", "หลักสูตร ปวส.67"
 export const eduLevels = sqliteTable('edu_levels', {
   id: integer('id').primaryKey({ autoIncrement: true }),
-  name: text('name').notNull().unique(), // ปวช. / ปวส. / ...
+  name: text('name').notNull().unique(), // หลักสูตร ปวช.67 / หลักสูตร ปวส.67
   sortOrder: integer('sort_order').notNull().default(0),
 });
 
@@ -72,12 +73,19 @@ export const categories = sqliteTable('categories', {
   sortOrder: integer('sort_order').notNull().default(0),
 });
 
+export const occupationGroups = sqliteTable('occupation_groups', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull().unique(), // กลุ่มอาชีพ
+  sortOrder: integer('sort_order').notNull().default(0),
+});
+
 export const majors = sqliteTable(
   'majors',
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
     eduLevelId: integer('edu_level_id').notNull().references(() => eduLevels.id),
     categoryId: integer('category_id').notNull().references(() => categories.id),
+    occupationGroupId: integer('occupation_group_id').references(() => occupationGroups.id), // กลุ่มอาชีพ
     code: text('code').notNull().default(''),
     name: text('name').notNull(), // สาขาวิชา
     sortOrder: integer('sort_order').notNull().default(0),

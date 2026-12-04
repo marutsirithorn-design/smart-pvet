@@ -7,6 +7,8 @@ import Layout from './components/Layout';
 import { Loading } from './components/ui';
 import './index.css';
 import ChangePassword from './pages/ChangePassword';
+import Guide from './pages/Guide';
+import Landing from './pages/Landing';
 import Login from './pages/Login';
 import ReviewDetailPage from './pages/ReviewDetail';
 import ReviewList from './pages/ReviewList';
@@ -30,14 +32,6 @@ function Guard({ roles, children, allowMustChange }: { roles?: Role[]; children:
   return <>{children}</>;
 }
 
-function Home() {
-  const { me, loading } = useAuth();
-  if (loading) return <Loading />;
-  if (!me) return <Navigate to="/login" replace />;
-  if (me.user.mustChangePassword) return <Navigate to="/change-password" replace />;
-  return <Navigate to={homeFor(me.user.role)} replace />;
-}
-
 const COMMITTEE: Role[] = ['reviewer_1', 'approver_2', 'admin'];
 
 createRoot(document.getElementById('root')!).render(
@@ -45,6 +39,8 @@ createRoot(document.getElementById('root')!).render(
     <AuthProvider>
       <BrowserRouter>
         <Routes>
+          <Route path="/" element={<Landing />} />
+          <Route path="/guide" element={<Guide />} />
           <Route path="/login" element={<Login />} />
           <Route
             element={
@@ -76,7 +72,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/admin/logs" element={<Guard roles={['admin']}><AdminLogs /></Guard>} />
             <Route path="/admin/report" element={<Guard roles={['admin']}><AdminReport /></Guard>} />
           </Route>
-          <Route path="*" element={<Home />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
     </AuthProvider>

@@ -49,7 +49,7 @@ async function main() {
 
   console.log('majors');
   await page.getByRole('link', { name: 'สาขาวิชา', exact: true }).click();
-  await page.getByLabel('นำเข้าจาก CSV ข้อมูล').fill('ระดับชั้น,ประเภทวิชา,รหัสสาขาวิชา,สาขาวิชา\nปวส.,อุตสาหกรรม,30104,ไฟฟ้า\nปวส.,เทคโนโลยีสารสนเทศ,31901,เทคโนโลยีสารสนเทศ\n');
+  await page.getByLabel('นำเข้าจาก CSV ข้อมูล').fill('หลักสูตร,ประเภทวิชา,กลุ่มอาชีพ,รหัสสาขาวิชา,สาขาวิชา\nหลักสูตร ปวส.67,อุตสาหกรรม,อุตสาหกรรมไฟฟ้า,,ไฟฟ้า\nหลักสูตร ปวส.67,เทคโนโลยีสารสนเทศและการสื่อสาร,เทคโนโลยีสารสนเทศ,,เทคโนโลยีสารสนเทศ\n');
   await page.getByRole('button', { name: 'นำเข้า', exact: true }).click();
   check(await seen(page.getByText('นำเข้า/อัปเดต 2 รายการ')), 'import majors CSV');
   check(await seen(page.getByRole('cell', { name: 'เทคโนโลยีสารสนเทศ' })), 'imported major listed (new category created)');

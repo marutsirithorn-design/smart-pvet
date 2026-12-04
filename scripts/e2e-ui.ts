@@ -70,8 +70,20 @@ async function main() {
   setSwitch('results_published', false);
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 
-  console.log('login + school');
+  console.log('landing');
   const s = await newPage(browser);
+  await s.goto(BASE + '/');
+  check(await seen(s.getByRole('link', { name: /คู่มือการใช้งาน/ })), 'landing page shows the guide card');
+  check(await seen(s.getByRole('link', { name: /สถานศึกษาเข้าระบบ/ })) && await seen(s.getByRole('link', { name: /กรรมการเข้าระบบ/ })) && await seen(s.getByRole('link', { name: /ผู้ดูแลระบบ/ }).first()), 'landing has school / committee / admin cards');
+  await shot(s, '00-landing', true);
+  await s.getByRole('link', { name: /คู่มือการใช้งาน/ }).click();
+  check(await seen(s.getByRole('heading', { name: 'คู่มือการใช้งาน' })), 'guide page');
+  await shot(s, '00b-guide');
+  await s.goto(BASE + '/');
+  await s.getByRole('link', { name: /สถานศึกษาเข้าระบบ/ }).click();
+  check(await seen(s.getByLabel('รหัสสถานศึกษา 10 หลัก', { exact: true })), 'school login mode');
+
+  console.log('login + school');
   await s.goto(BASE + '/school');
   await s.waitForURL('**/login');
   check(true, 'unauthenticated -> /login');
@@ -87,9 +99,10 @@ async function main() {
   await s.getByRole('button', { name: 'บันทึกรหัสผ่านใหม่' }).click();
   await s.waitForURL('**/school');
   check(await seen(s.getByText('ยังไม่ได้เพิ่มสาขาวิชา')), 'school home, no programs yet');
-  await s.getByLabel('ระดับชั้น').selectOption({ label: 'ปวช.' });
+  await s.getByLabel('หลักสูตร').selectOption({ label: 'หลักสูตร ปวช.67' });
   await s.getByLabel('ประเภทวิชา').selectOption({ label: 'อุตสาหกรรม' });
-  await s.getByLabel('สาขาวิชา').selectOption({ label: '20101 ช่างยนต์' });
+  await s.getByLabel('กลุ่มอาชีพ').selectOption({ label: 'อุตสาหกรรมยานยนต์' });
+  await s.getByLabel('สาขาวิชา').selectOption({ label: 'ช่างยนต์' });
   await shot(s, '02-school-home');
   await s.getByRole('button', { name: 'เพิ่มสาขาวิชา' }).click();
   await s.waitForURL(/\/school\/\d+$/);
@@ -181,8 +194,7 @@ async function main() {
   await shot(s, '07-school-result');
 
   await s.getByRole('button', { name: 'ออกจากระบบ' }).click();
-  await s.waitForURL('**/login');
-  check(true, 'logout');
+  check(await seen(s.getByRole('link', { name: /สถานศึกษาเข้าระบบ/ })), 'logout returns to the landing page');
   await browser.close();
   console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED');
   process.exit(failed ? 1 : 0);

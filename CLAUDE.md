@@ -7,6 +7,11 @@ Admin controls everything. UI language: Thai.
 ## Scale
 - ~450 schools, several programs each. Criteria: 4 levels, 27 items, ~33 sub-items (editable by admin).
 - Evidence is link-only (no file uploads).
+- Programs are chosen with a 4-level dropdown: หลักสูตร (`edu_levels`, e.g. หลักสูตร ปวช.67 / ปวส.67) →
+  ประเภทวิชา (`categories`) → กลุ่มอาชีพ (`occupation_groups`) → สาขาวิชา (`majors`).
+- UI: light purple theme (`brand-*` in web/src/index.css), font Prompt. Public pages: `/` (landing, texts/logos
+  from settings) and `/guide`.
+- Drizzle renders column refs unqualified: in correlated sub-queries always qualify the outer table explicitly.
 
 ## Tech Stack (strict)
 - Backend: Hono on Cloudflare Workers (TypeScript). Database: Cloudflare D1 via Drizzle ORM.

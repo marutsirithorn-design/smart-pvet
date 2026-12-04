@@ -1,7 +1,7 @@
 // สถานศึกษา: จัดการสาขาวิชาที่ยื่นประเมิน ใส่ลิงก์หลักฐาน ส่งข้อมูล ดูผล
 import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { type Context, Hono } from 'hono';
-import { approvalLogs, assessmentItems, assessments, categories, eduLevels, majors } from '../db/schema';
+import { approvalLogs, assessmentItems, assessments, categories, eduLevels, majors, occupationGroups } from '../db/schema';
 import {
   assessmentQuery,
   buildDetail,
@@ -28,18 +28,20 @@ const closed = { error: 'system_closed', message: 'ระบบสถานศ�
 const SUBMITTABLE = ['draft', 'submitted'] as const;
 const locked = { error: 'locked', message: 'รายการนี้ผ่านการตรวจแล้ว ส่งซ้ำไม่ได้' } as const;
 
-/** Dropdown data: ระดับชั้น -> ประเภทวิชา -> สาขาวิชา */
+/** Dropdown data: หลักสูตร -> ประเภทวิชา -> กลุ่มอาชีพ -> สาขาวิชา */
 school.get('/options', async (c) => {
   const db = c.var.db;
-  const [edu, cat, maj] = await db.batch([
+  const [edu, cat, grp, maj] = await db.batch([
     db.select().from(eduLevels).orderBy(asc(eduLevels.sortOrder), asc(eduLevels.name)),
     db.select().from(categories).orderBy(asc(categories.sortOrder), asc(categories.name)),
+    db.select().from(occupationGroups).orderBy(asc(occupationGroups.sortOrder), asc(occupationGroups.name)),
     db.select().from(majors).orderBy(asc(majors.sortOrder), asc(majors.name)),
   ]);
   return c.json({
     eduLevels: edu.map((e) => ({ id: e.id, name: e.name })),
     categories: cat.map((x) => ({ id: x.id, name: x.name })),
-    majors: maj.map((m) => ({ id: m.id, eduLevelId: m.eduLevelId, categoryId: m.categoryId, code: m.code, name: m.name })),
+    occupationGroups: grp.map((x) => ({ id: x.id, name: x.name })),
+    majors: maj.map((m) => ({ id: m.id, eduLevelId: m.eduLevelId, categoryId: m.categoryId, occupationGroupId: m.occupationGroupId, code: m.code, name: m.name })),
   });
 });
 
@@ -68,6 +70,7 @@ school.get('/assessments', async (c) => {
       id: r.id,
       eduLevelName: r.eduLevelName,
       categoryName: r.categoryName,
+      occupationGroupName: r.occupationGroupName,
       majorCode: r.majorCode,
       majorName: r.majorName,
       status: r.status,

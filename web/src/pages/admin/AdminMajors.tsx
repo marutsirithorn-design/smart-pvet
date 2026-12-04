@@ -4,24 +4,25 @@ import { CsvImport, td, th, useAction, useLoad } from '../../components/admin';
 import { Alert, Button, Card, cx, inputCls, Loading, PageHeader } from '../../components/ui';
 
 interface Named { id: number; name: string; sortOrder: number; used: number }
-interface Major { id: number; eduLevelId: number; categoryId: number; code: string; name: string; used: number }
-interface Data { eduLevels: Named[]; categories: Named[]; majors: Major[] }
+interface Major { id: number; eduLevelId: number; categoryId: number; occupationGroupId: number | null; code: string; name: string; used: number }
+interface Data { eduLevels: Named[]; categories: Named[]; occupationGroups: Named[]; majors: Major[] }
 
 export default function AdminMajors() {
   const { data, error, reload } = useLoad<Data>('/api/admin/majors');
   const { run, busy, view } = useAction();
   const [q, setQ] = useState('');
   const [edit, setEdit] = useState<Major | null>(null);
-  const [nm, setNm] = useState({ eduLevelId: 0, categoryId: 0, code: '', name: '' });
+  const [nm, setNm] = useState({ eduLevelId: 0, categoryId: 0, occupationGroupId: 0, code: '', name: '' });
 
   const majors = useMemo(() => {
     if (!data) return [];
     const n = q.trim().toLowerCase();
     const e = new Map(data.eduLevels.map((x) => [x.id, x.name]));
     const c = new Map(data.categories.map((x) => [x.id, x.name]));
+    const g = new Map(data.occupationGroups.map((x) => [x.id, x.name]));
     return data.majors
-      .map((m) => ({ ...m, edu: e.get(m.eduLevelId) ?? '', cat: c.get(m.categoryId) ?? '' }))
-      .filter((m) => !n || [m.edu, m.cat, m.code, m.name].some((x) => x.toLowerCase().includes(n)));
+      .map((m) => ({ ...m, edu: e.get(m.eduLevelId) ?? '', cat: c.get(m.categoryId) ?? '', grp: m.occupationGroupId ? (g.get(m.occupationGroupId) ?? '') : '' }))
+      .filter((m) => !n || [m.edu, m.cat, m.grp, m.code, m.name].some((x) => x.toLowerCase().includes(n)));
   }, [data, q]);
 
   if (error) return <Alert tone="error">{error}</Alert>;
@@ -29,58 +30,64 @@ export default function AdminMajors() {
 
   return (
     <>
-      <PageHeader title="ระดับชั้น ประเภทวิชา และสาขาวิชา" subtitle="ใช้เป็น dropdown ให้สถานศึกษาเลือกสาขาวิชาที่ยื่นประเมิน" />
+      <PageHeader title="หลักสูตร ประเภทวิชา กลุ่มอาชีพ และสาขาวิชา" subtitle="ใช้เป็น dropdown 4 ชั้นให้สถานศึกษาเลือกสาขาวิชาที่ยื่นประเมิน" />
       {view}
       <div className="mb-6">
         <CsvImport
           title="นำเข้าจาก CSV"
           endpoint="/api/admin/majors/import"
           onDone={reload}
-          help={<>คอลัมน์ <code>ระดับชั้น,ประเภทวิชา,รหัสสาขาวิชา,สาขาวิชา</code> (แถวแรกเป็นหัวตาราง รหัสเว้นว่างได้) เช่น <code>ปวช.,อุตสาหกรรม,20101,ช่างยนต์</code> · ระดับชั้น/ประเภทวิชาใหม่จะถูกสร้างให้อัตโนมัติ</>}
+          help={<>คอลัมน์ <code>หลักสูตร,ประเภทวิชา,กลุ่มอาชีพ,รหัสสาขาวิชา,สาขาวิชา</code> (แถวแรกเป็นหัวตาราง รหัสเว้นว่างได้) เช่น <code>หลักสูตร ปวช.67,อุตสาหกรรม,อุตสาหกรรมยานยนต์,,ช่างยนต์</code> · หลักสูตร/ประเภทวิชา/กลุ่มอาชีพที่ยังไม่มีจะถูกสร้างให้อัตโนมัติ · สาขาที่มีอยู่แล้วจะอัปเดตรหัสและกลุ่มอาชีพ</>}
         />
       </div>
-      <div className="mb-6 grid gap-4 lg:grid-cols-2">
-        <NamedList title="ระดับชั้น" path="edu-levels" rows={data.eduLevels} reload={reload} />
+      <div className="mb-6 grid gap-4 lg:grid-cols-3">
+        <NamedList title="หลักสูตร" path="edu-levels" rows={data.eduLevels} reload={reload} />
         <NamedList title="ประเภทวิชา" path="categories" rows={data.categories} reload={reload} />
+        <NamedList title="กลุ่มอาชีพ" path="occupation-groups" rows={data.occupationGroups} reload={reload} />
       </div>
 
       <h2 className="mb-3 text-lg font-semibold">สาขาวิชา ({data.majors.length})</h2>
       <Card className="mb-4 p-4">
-        <div className="grid gap-3 md:grid-cols-[1fr_1fr_120px_2fr_auto] md:items-end">
-          <select className={inputCls} value={nm.eduLevelId} onChange={(e) => setNm({ ...nm, eduLevelId: Number(e.target.value) })} aria-label="ระดับชั้นของสาขาใหม่">
-            <option value={0}>— ระดับชั้น —</option>
+        <div className="grid gap-3 md:grid-cols-[1fr_1fr_1fr_100px_1.5fr_auto] md:items-end">
+          <select className={inputCls} value={nm.eduLevelId} onChange={(e) => setNm({ ...nm, eduLevelId: Number(e.target.value) })} aria-label="หลักสูตรของสาขาใหม่">
+            <option value={0}>— หลักสูตร —</option>
             {data.eduLevels.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
           <select className={inputCls} value={nm.categoryId} onChange={(e) => setNm({ ...nm, categoryId: Number(e.target.value) })} aria-label="ประเภทวิชาของสาขาใหม่">
             <option value={0}>— ประเภทวิชา —</option>
             {data.categories.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
+          <select className={inputCls} value={nm.occupationGroupId} onChange={(e) => setNm({ ...nm, occupationGroupId: Number(e.target.value) })} aria-label="กลุ่มอาชีพของสาขาใหม่">
+            <option value={0}>— กลุ่มอาชีพ —</option>
+            {data.occupationGroups.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
           <input className={inputCls} placeholder="รหัส" value={nm.code} onChange={(e) => setNm({ ...nm, code: e.target.value })} />
           <input className={inputCls} placeholder="ชื่อสาขาวิชา" value={nm.name} onChange={(e) => setNm({ ...nm, name: e.target.value })} />
-          <Button disabled={!nm.eduLevelId || !nm.categoryId || !nm.name.trim()} loading={busy === 'addm'} onClick={() => run('addm', () => api.post('/api/admin/majors', nm), 'เพิ่มสาขาวิชาแล้ว', async () => { setNm({ ...nm, code: '', name: '' }); await reload(); })}>+ เพิ่มสาขา</Button>
+          <Button disabled={!nm.eduLevelId || !nm.categoryId || !nm.name.trim()} loading={busy === 'addm'} onClick={() => run('addm', () => api.post('/api/admin/majors', { ...nm, occupationGroupId: nm.occupationGroupId || null }), 'เพิ่มสาขาวิชาแล้ว', async () => { setNm({ ...nm, code: '', name: '' }); await reload(); })}>+ เพิ่มสาขา</Button>
         </div>
       </Card>
       <input type="search" className={cx(inputCls, 'mb-3 max-w-sm')} placeholder="กรองสาขาวิชา..." value={q} onChange={(e) => setQ(e.target.value)} />
       <Card className="max-h-[60vh] overflow-auto">
         <table className="w-full text-[15px]">
-          <thead className="sticky top-0 bg-slate-50"><tr><th className={th}>ระดับชั้น</th><th className={th}>ประเภทวิชา</th><th className={th}>รหัส</th><th className={th}>สาขาวิชา</th><th className={th}>ใช้อยู่</th><th className={th} /></tr></thead>
+          <thead className="sticky top-0 bg-slate-50"><tr><th className={th}>หลักสูตร</th><th className={th}>ประเภทวิชา</th><th className={th}>กลุ่มอาชีพ</th><th className={th}>รหัส</th><th className={th}>สาขาวิชา</th><th className={th}>ใช้อยู่</th><th className={th} /></tr></thead>
           <tbody className="divide-y divide-slate-100">
             {majors.map((m) =>
               edit?.id === m.id ? (
                 <tr key={m.id} className="bg-brand-50/50">
                   <td className={td}><select className={inputCls} value={edit.eduLevelId} onChange={(e) => setEdit({ ...edit, eduLevelId: Number(e.target.value) })}>{data.eduLevels.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></td>
                   <td className={td}><select className={inputCls} value={edit.categoryId} onChange={(e) => setEdit({ ...edit, categoryId: Number(e.target.value) })}>{data.categories.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></td>
+                  <td className={td}><select className={inputCls} value={edit.occupationGroupId ?? 0} onChange={(e) => setEdit({ ...edit, occupationGroupId: Number(e.target.value) || null })}><option value={0}>—</option>{data.occupationGroups.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></td>
                   <td className={td}><input className={inputCls} value={edit.code} onChange={(e) => setEdit({ ...edit, code: e.target.value })} /></td>
                   <td className={td}><input className={inputCls} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></td>
                   <td className={td}>{m.used}</td>
                   <td className={cx(td, 'whitespace-nowrap')}>
-                    <Button size="sm" loading={busy === 'savem'} onClick={() => run('savem', () => api.post(`/api/admin/majors/${m.id}`, { eduLevelId: edit.eduLevelId, categoryId: edit.categoryId, code: edit.code, name: edit.name }), 'บันทึกแล้ว', async () => { setEdit(null); await reload(); })}>บันทึก</Button>
+                    <Button size="sm" loading={busy === 'savem'} onClick={() => run('savem', () => api.post(`/api/admin/majors/${m.id}`, { eduLevelId: edit.eduLevelId, categoryId: edit.categoryId, occupationGroupId: edit.occupationGroupId, code: edit.code, name: edit.name }), 'บันทึกแล้ว', async () => { setEdit(null); await reload(); })}>บันทึก</Button>
                     <Button size="sm" variant="ghost" onClick={() => setEdit(null)}>ยกเลิก</Button>
                   </td>
                 </tr>
               ) : (
                 <tr key={m.id} className="hover:bg-slate-50">
-                  <td className={td}>{m.edu}</td><td className={td}>{m.cat}</td><td className={td}>{m.code}</td><td className={td}>{m.name}</td><td className={td}>{m.used}</td>
+                  <td className={td}>{m.edu}</td><td className={td}>{m.cat}</td><td className={td}>{m.grp || <span className="text-slate-400">-</span>}</td><td className={td}>{m.code}</td><td className={td}>{m.name}</td><td className={td}>{m.used}</td>
                   <td className={cx(td, 'whitespace-nowrap text-right')}>
                     <Button size="sm" variant="ghost" onClick={() => setEdit(m)}>แก้ไข</Button>
                     <Button size="sm" variant="ghost" className="text-red-700" disabled={m.used > 0} title={m.used ? 'มีสถานศึกษาเลือกสาขานี้แล้ว' : ''} onClick={() => confirm(`ลบสาขา ${m.name}?`) && run(`delm`, () => api.post(`/api/admin/majors/${m.id}/delete`), 'ลบแล้ว', reload)}>ลบ</Button>
@@ -88,7 +95,7 @@ export default function AdminMajors() {
                 </tr>
               ),
             )}
-            {majors.length === 0 && <tr><td className="p-6 text-center text-slate-500" colSpan={6}>ยังไม่มีสาขาวิชา</td></tr>}
+            {majors.length === 0 && <tr><td className="p-6 text-center text-slate-500" colSpan={7}>ยังไม่มีสาขาวิชา</td></tr>}
           </tbody>
         </table>
       </Card>

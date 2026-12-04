@@ -13,6 +13,7 @@ import {
   eduLevels,
   levels,
   majors,
+  occupationGroups,
   sessions,
   settings,
   subCriteria,
@@ -57,6 +58,7 @@ admin.post('/settings', async (c) => {
   for (const [k, v] of entries) {
     if (k.endsWith('_open') || k === 'results_published' || k === 'show_l1_to_school') if (v !== '0' && v !== '1') return bad(c);
     if (k === 'round' && !v.trim()) return bad(c, 'ต้องระบุรอบการประเมิน');
+    if (k.startsWith('logo_') && v.trim() && !/^https?:\/\/\S+$/i.test(v.trim())) return bad(c, 'ลิงก์รูปโลโก้ต้องขึ้นต้นด้วย http:// หรือ https://');
   }
   await batch(
     c,
@@ -267,8 +269,8 @@ admin.get('/schools', async (c) => {
       isActive: users.isActive,
       mustChangePassword: users.mustChangePassword,
       initialPassword: sql<number>`${users.passwordHash} = ${INITIAL_PASSWORD}`,
-      programs: sql<number>`(select count(*) from ${assessments} where ${assessments.schoolId} = ${users.id} and ${assessments.round} = ${s.round})`,
-      reviewers: sql<number>`(select count(*) from ${assignments} where ${assignments.schoolId} = ${users.id})`,
+      programs: sql<number>`(select count(*) from assessments a where a.school_id = "users"."id" and a.round = ${s.round})`,
+      reviewers: sql<number>`(select count(*) from assignments x where x.school_id = "users"."id")`,
     })
     .from(users)
     .where(and(...conds))
@@ -361,6 +363,9 @@ admin.post('/schools/import', async (c) => {
   return c.json({ ok: true, imported: stmts.length, skipped });
 });
 
+// NOTE: correlated sub-queries below use explicit table aliases ("users"."id" etc.): drizzle renders
+// column refs unqualified, and an unqualified "id" inside the sub-query binds to the inner table.
+
 // ================================================================ users (committees / admins) & assignments
 
 const STAFF_ROLES = ['reviewer_1', 'approver_2', 'admin'] as const;
@@ -373,7 +378,7 @@ admin.get('/users', async (c) => {
       role: users.role,
       isActive: users.isActive,
       mustChangePassword: users.mustChangePassword,
-      schools: sql<number>`(select count(*) from ${assignments} where ${assignments.userId} = ${users.id})`,
+      schools: sql<number>`(select count(*) from assignments x where x.user_id = "users"."id")`,
     })
     .from(users)
     .where(ne(users.role, 'school'))
@@ -488,18 +493,20 @@ admin.post('/users/:id/assignments', async (c) => {
 
 admin.get('/majors', async (c) => {
   const db = c.var.db;
-  const [edu, cat, maj] = await db.batch([
-    db.select({ id: eduLevels.id, name: eduLevels.name, sortOrder: eduLevels.sortOrder, used: sql<number>`(select count(*) from ${majors} where ${majors.eduLevelId} = ${eduLevels.id})` }).from(eduLevels).orderBy(asc(eduLevels.sortOrder), asc(eduLevels.name)),
-    db.select({ id: categories.id, name: categories.name, sortOrder: categories.sortOrder, used: sql<number>`(select count(*) from ${majors} where ${majors.categoryId} = ${categories.id})` }).from(categories).orderBy(asc(categories.sortOrder), asc(categories.name)),
-    db.select({ id: majors.id, eduLevelId: majors.eduLevelId, categoryId: majors.categoryId, code: majors.code, name: majors.name, used: sql<number>`(select count(*) from ${assessments} where ${assessments.majorId} = ${majors.id})` }).from(majors).orderBy(asc(majors.eduLevelId), asc(majors.categoryId), asc(majors.code), asc(majors.name)),
+  const [edu, cat, grp, maj] = await db.batch([
+    db.select({ id: eduLevels.id, name: eduLevels.name, sortOrder: eduLevels.sortOrder, used: sql<number>`(select count(*) from majors m where m.edu_level_id = "edu_levels"."id")` }).from(eduLevels).orderBy(asc(eduLevels.sortOrder), asc(eduLevels.name)),
+    db.select({ id: categories.id, name: categories.name, sortOrder: categories.sortOrder, used: sql<number>`(select count(*) from majors m where m.category_id = "categories"."id")` }).from(categories).orderBy(asc(categories.sortOrder), asc(categories.name)),
+    db.select({ id: occupationGroups.id, name: occupationGroups.name, sortOrder: occupationGroups.sortOrder, used: sql<number>`(select count(*) from majors m where m.occupation_group_id = "occupation_groups"."id")` }).from(occupationGroups).orderBy(asc(occupationGroups.sortOrder), asc(occupationGroups.name)),
+    db.select({ id: majors.id, eduLevelId: majors.eduLevelId, categoryId: majors.categoryId, occupationGroupId: majors.occupationGroupId, code: majors.code, name: majors.name, used: sql<number>`(select count(*) from assessments a where a.major_id = "majors"."id")` }).from(majors).orderBy(asc(majors.eduLevelId), asc(majors.categoryId), asc(majors.occupationGroupId), asc(majors.code), asc(majors.name)),
   ]);
-  return c.json({ eduLevels: edu, categories: cat, majors: maj });
+  return c.json({ eduLevels: edu, categories: cat, occupationGroups: grp, majors: maj });
 });
 
 const SimpleBody = z.object({ name: Name, sortOrder: Sort });
 for (const [path, table, col] of [
   ['edu-levels', eduLevels, majors.eduLevelId],
   ['categories', categories, majors.categoryId],
+  ['occupation-groups', occupationGroups, majors.occupationGroupId],
 ] as const) {
   admin.post(`/${path}`, async (c) => {
     const b = await body(c, SimpleBody);
@@ -529,7 +536,13 @@ for (const [path, table, col] of [
   });
 }
 
-const MajorBody = z.object({ eduLevelId: z.number().int().positive(), categoryId: z.number().int().positive(), code: z.string().trim().max(50).default(''), name: Name });
+const MajorBody = z.object({
+  eduLevelId: z.number().int().positive(),
+  categoryId: z.number().int().positive(),
+  occupationGroupId: z.number().int().positive().nullable().default(null),
+  code: z.string().trim().max(50).default(''),
+  name: Name,
+});
 admin.post('/majors', async (c) => {
   const b = await body(c, MajorBody);
   if (!b) return bad(c);
@@ -557,37 +570,48 @@ admin.post('/majors/:id{[0-9]+}/delete', async (c) => {
   return c.json({ ok: true });
 });
 
-/** CSV: ระดับชั้น,ประเภทวิชา,รหัสสาขาวิชา,สาขาวิชา (code optional; 3 columns = no code). */
+/**
+ * CSV import. Preferred (5 columns): หลักสูตร,ประเภทวิชา,กลุ่มอาชีพ,รหัสสาขาวิชา,สาขาวิชา
+ * Also accepted: 4 columns with a "กลุ่มอาชีพ" header (no code), and the old
+ * 4/3-column format หลักสูตร,ประเภทวิชา,[รหัส],สาขาวิชา (no occupation group).
+ */
 admin.post('/majors/import', async (c) => {
   const b = await body(c, z.object({ csv: z.string().max(2_000_000) }));
   if (!b) return bad(c);
   const db = c.var.db;
   let rows = parseCsv(b.csv);
-  if (rows[0] && /ระดับ|level/i.test(rows[0][0] ?? '')) rows = rows.slice(1);
-  const parsed: { edu: string; cat: string; code: string; name: string }[] = [];
+  const header = rows[0] && /หลักสูตร|ระดับ|level|curriculum/i.test(rows[0][0] ?? '') ? rows[0] : null;
+  if (header) rows = rows.slice(1);
+  const headerHasGroup = !!header?.some((h) => /กลุ่มอาชีพ|group/i.test(h));
+  const parsed: { edu: string; cat: string; group: string; code: string; name: string }[] = [];
   const skipped: string[] = [];
   for (const [i, r] of rows.entries()) {
-    const [edu = '', cat = ''] = r;
-    const code = r.length >= 4 ? r[2] : '';
-    const name = r.length >= 4 ? r[3] : (r[2] ?? '');
+    let edu = r[0] ?? '', cat = r[1] ?? '', group = '', code = '', name = '';
+    if (r.length >= 5) [, , group = '', code = '', name = ''] = r;
+    else if (r.length === 4 && headerHasGroup) [, , group = '', name = ''] = r;
+    else if (r.length === 4) [, , code = '', name = ''] = r;
+    else name = r[2] ?? '';
+    edu = edu.trim(); cat = cat.trim(); group = group.trim(); code = code.trim(); name = name.trim();
     if (!edu || !cat || !name) { skipped.push(`แถว ${i + 2}: ${r.join(', ').slice(0, 80)}`); continue; }
-    parsed.push({ edu, cat, code, name });
+    parsed.push({ edu, cat, group, code, name });
   }
-  const edus = [...new Set(parsed.map((p) => p.edu))];
-  const cats = [...new Set(parsed.map((p) => p.cat))];
+  const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))];
   await batch(c, [
-    ...edus.map((name, i) => db.insert(eduLevels).values({ name, sortOrder: i + 1 }).onConflictDoNothing()),
-    ...cats.map((name, i) => db.insert(categories).values({ name, sortOrder: i + 1 }).onConflictDoNothing()),
+    ...uniq(parsed.map((p) => p.edu)).map((name, i) => db.insert(eduLevels).values({ name, sortOrder: i + 1 }).onConflictDoNothing()),
+    ...uniq(parsed.map((p) => p.cat)).map((name, i) => db.insert(categories).values({ name, sortOrder: i + 1 }).onConflictDoNothing()),
+    ...uniq(parsed.map((p) => p.group)).map((name, i) => db.insert(occupationGroups).values({ name, sortOrder: i + 1 }).onConflictDoNothing()),
   ]);
-  const [eRows, cRows] = await db.batch([db.select().from(eduLevels), db.select().from(categories)]);
+  const [eRows, cRows, gRows] = await db.batch([db.select().from(eduLevels), db.select().from(categories), db.select().from(occupationGroups)]);
   const eId = new Map(eRows.map((r) => [r.name, r.id]));
   const cId = new Map(cRows.map((r) => [r.name, r.id]));
-  const stmts = parsed.map((p, i) =>
-    db
+  const gId = new Map(gRows.map((r) => [r.name, r.id]));
+  const stmts = parsed.map((p, i) => {
+    const occupationGroupId = p.group ? gId.get(p.group)! : null;
+    return db
       .insert(majors)
-      .values({ eduLevelId: eId.get(p.edu)!, categoryId: cId.get(p.cat)!, code: p.code, name: p.name, sortOrder: i })
-      .onConflictDoUpdate({ target: [majors.eduLevelId, majors.categoryId, majors.name], set: { code: p.code } }),
-  );
+      .values({ eduLevelId: eId.get(p.edu)!, categoryId: cId.get(p.cat)!, occupationGroupId, code: p.code, name: p.name, sortOrder: i })
+      .onConflictDoUpdate({ target: [majors.eduLevelId, majors.categoryId, majors.name], set: { code: p.code, occupationGroupId } });
+  });
   for (let i = 0; i < stmts.length; i += 100) await batch(c, stmts.slice(i, i + 100));
   await audit(c, 'majors_import', `${stmts.length} rows, ${skipped.length} skipped`);
   return c.json({ ok: true, imported: stmts.length, skipped });
@@ -672,11 +696,11 @@ admin.get('/export/summary.csv', async (c) => {
   const round = c.req.query('round') || s.round;
   const rows = await reportRows(c, round);
   const lv = await c.var.db.select({ name: levels.name }).from(levels).orderBy(asc(levels.sortOrder), asc(levels.id));
-  const head = ['รหัสสถานศึกษา', 'สถานศึกษา', 'จังหวัด', 'ภาค', 'ระดับชั้น', 'ประเภทวิชา', 'รหัสสาขา', 'สาขาวิชา', 'สถานะ',
+  const head = ['รหัสสถานศึกษา', 'สถานศึกษา', 'จังหวัด', 'ภาค', 'หลักสูตร', 'ประเภทวิชา', 'กลุ่มอาชีพ', 'รหัสสาขา', 'สาขาวิชา', 'สถานะ',
     ...lv.map((l) => `ผ่าน ${l.name}`), 'ระดับคุณภาพที่ได้รับ', 'ส่งเมื่อ'];
   const fmt = (t: number | null) => (t ? new Date(t * 1000).toISOString().replace('T', ' ').slice(0, 16) : '');
   const out = rows.map((r) => [
-    r.schoolId, r.schoolName, r.province, r.region, r.eduLevelName, r.categoryName, r.majorCode, r.majorName, r.statusLabel,
+    r.schoolId, r.schoolName, r.province, r.region, r.eduLevelName, r.categoryName, r.occupationGroupName ?? '', r.majorCode, r.majorName, r.statusLabel,
     ...lv.map((l) => { const x = r.levelSummary?.find((y) => y.name === l.name); return x ? `${x.passed}/${x.total}` : ''; }),
     r.status === 'final_approved' ? r.resultLevelName : '', fmt(r.submittedAt),
   ]);
@@ -695,7 +719,7 @@ admin.get('/export/detail.csv', async (c) => {
     : [];
   const by = new Map(items.map((x) => [`${x.assessment_items.assessmentId}:${x.assessment_items.subId}`, x.assessment_items]));
   const yn = (v: string | null | undefined) => (v === 'yes' ? 'มี' : v === 'no' ? 'ไม่มี' : '');
-  const out: (string | number | null)[][] = [['รหัสสถานศึกษา', 'สถานศึกษา', 'ระดับชั้น', 'สาขาวิชา', 'ระดับเกณฑ์', 'ข้อ', 'ข้อย่อย', 'หัวข้อ', 'ลิงก์', 'ชุดที่ 1', 'ข้อเสนอแนะชุดที่ 1', 'ชุดที่ 2', 'ข้อเสนอแนะชุดที่ 2']];
+  const out: (string | number | null)[][] = [['รหัสสถานศึกษา', 'สถานศึกษา', 'หลักสูตร', 'สาขาวิชา', 'ระดับเกณฑ์', 'ข้อ', 'ข้อย่อย', 'หัวข้อ', 'ลิงก์', 'ชุดที่ 1', 'ข้อเสนอแนะชุดที่ 1', 'ชุดที่ 2', 'ข้อเสนอแนะชุดที่ 2']];
   for (const r of rows)
     for (const l of tree)
       for (const cr of l.criteria)

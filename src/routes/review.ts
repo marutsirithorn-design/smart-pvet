@@ -97,6 +97,7 @@ review.get('/assessments', async (c) => {
       region: r.region,
       eduLevelName: r.eduLevelName,
       categoryName: r.categoryName,
+      occupationGroupName: r.occupationGroupName,
       majorCode: r.majorCode,
       majorName: r.majorName,
       status: r.status,

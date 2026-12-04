@@ -10,6 +10,12 @@ export const DEFAULT_SETTINGS = {
   show_l1_to_school: '1',
   results_published: '0', // admin permission: schools may see final results + comments
   announcement: '',
+  // landing page (public)
+  hero_title: 'ระบบประเมินสาขาวิชา Smart Pvet',
+  hero_subtitle: 'ประเมินคุณภาพสาขาวิชาของสถานศึกษาอาชีวศึกษาเอกชน 4 ระดับ: มาตรฐาน · พัฒนา · ความเป็นเลิศ · มาตรฐานสากล',
+  logo_left_url: '',
+  logo_right_url: '',
+  contact: '',
 } as const;
 
 export type SettingKey = keyof typeof DEFAULT_SETTINGS;

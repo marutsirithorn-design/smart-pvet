@@ -31,6 +31,20 @@ export function AdminSettings() {
         <Field label="ประกาศ (แสดงบนทุกหน้าหลัง login เว้นว่างได้)">
           <textarea className={inputCls} rows={3} value={f.announcement} onChange={(e) => setF({ ...f, announcement: e.target.value })} />
         </Field>
+        <div className="rounded-xl border border-brand-100 bg-brand-50/40 p-4">
+          <div className="mb-3 font-medium text-brand-800">หน้าแรก (สาธารณะ)</div>
+          <div className="space-y-3">
+            <Field label="หัวข้อใหญ่"><input className={inputCls} value={f.hero_title} onChange={(e) => setF({ ...f, hero_title: e.target.value })} /></Field>
+            <Field label="คำอธิบายใต้หัวข้อ"><textarea className={inputCls} rows={2} value={f.hero_subtitle} onChange={(e) => setF({ ...f, hero_subtitle: e.target.value })} /></Field>
+            <Field label="ลิงก์รูปโลโก้ซ้าย (https://... ไฟล์ .png/.jpg/.svg)" hint="เว้นว่างได้ · แนะนำพื้นหลังโปร่งใส สูงอย่างน้อย 160px">
+              <input className={inputCls} value={f.logo_left_url} onChange={(e) => setF({ ...f, logo_left_url: e.target.value })} placeholder="https://" />
+            </Field>
+            <Field label="ลิงก์รูปโลโก้ขวา (https://...)">
+              <input className={inputCls} value={f.logo_right_url} onChange={(e) => setF({ ...f, logo_right_url: e.target.value })} placeholder="https://" />
+            </Field>
+            <Field label="ข้อความติดต่อ (แสดงท้ายหน้าแรก)"><textarea className={inputCls} rows={2} value={f.contact} onChange={(e) => setF({ ...f, contact: e.target.value })} placeholder="เช่น ติดต่อสอบถาม 0x-xxx-xxxx" /></Field>
+          </div>
+        </div>
         <label className="flex items-start gap-2 text-[15px]">
           <input type="checkbox" className="mt-1" checked={f.show_l1_to_school === '1'} onChange={(e) => setF({ ...f, show_l1_to_school: e.target.checked ? '1' : '0' })} />
           <span>ให้สถานศึกษาเห็นข้อเสนอแนะของกรรมการชุดที่ 1 ด้วย (เมื่อเผยแพร่ผลแล้ว ผลของชุดที่ 2 แสดงเสมอ)</span>
@@ -38,7 +52,7 @@ export function AdminSettings() {
         <Button
           loading={busy === 'save'}
           onClick={() =>
-            run('save', () => api.post('/api/admin/settings', { site_title: f.site_title, round: f.round, announcement: f.announcement, show_l1_to_school: f.show_l1_to_school }), 'บันทึกแล้ว', async () => {
+            run('save', () => api.post('/api/admin/settings', { site_title: f.site_title, round: f.round, announcement: f.announcement, show_l1_to_school: f.show_l1_to_school, hero_title: f.hero_title, hero_subtitle: f.hero_subtitle, logo_left_url: f.logo_left_url, logo_right_url: f.logo_right_url, contact: f.contact }), 'บันทึกแล้ว', async () => {
               await reload();
               await refresh();
             })
@@ -128,7 +142,7 @@ export function AdminReport() {
               <td className="px-2 py-1.5">{i + 1}</td>
               <td className="px-2 py-1.5">{r.schoolName}</td>
               <td className="px-2 py-1.5">{r.province}</td>
-              <td className="px-2 py-1.5">{r.eduLevelName} {r.majorName}</td>
+              <td className="px-2 py-1.5">{r.majorName}<div className="text-xs text-slate-500">{r.eduLevelName}</div></td>
               {data.levels.map((l) => { const x = r.levelSummary?.find((y) => y.name === l.name); return <td key={l.id} className="px-2 py-1.5 text-center">{x ? `${x.passed}/${x.total}` : '-'}</td>; })}
               <td className="px-2 py-1.5">{r.status === 'final_approved' ? <LevelBadge name={r.resultLevelName} /> : <StatusBadge status={r.status} label={r.statusLabel} />}</td>
             </tr>

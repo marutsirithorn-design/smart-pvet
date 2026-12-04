@@ -168,7 +168,7 @@ export default function ReviewDetailPage() {
       {!editable && data.lockedReason && <Alert tone="warning" className="mb-4">ดูได้อย่างเดียว: {data.lockedReason}</Alert>}
       {msg && <Alert tone={msg.tone} className="mb-4">{msg.text}</Alert>}
 
-      <div className="sticky top-0 z-10 -mx-4 bg-slate-50/95 px-4 pt-2 backdrop-blur">
+      <div className="sticky top-[57px] z-10 -mx-4 bg-lavender/95 px-4 pt-2 backdrop-blur">
         <LevelSummary
           summary={summary}
           title={editable ? `ผลการตรวจของคุณ (กรรมการชุดที่ ${stage})` : `ผลการตรวจของกรรมการชุดที่ ${stage}`}
