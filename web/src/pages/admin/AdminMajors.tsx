@@ -11,6 +11,8 @@ export default function AdminMajors() {
   const { data, error, reload } = useLoad<Data>('/api/admin/majors');
   const { run, busy, view } = useAction();
   const [q, setQ] = useState('');
+  const [fEdu, setFEdu] = useState(0); // filter: curriculum
+  const [impEdu, setImpEdu] = useState(0); // curriculum for files without a หลักสูตร column
   const [edit, setEdit] = useState<Major | null>(null);
   const [nm, setNm] = useState({ eduLevelId: 0, categoryId: 0, occupationGroupId: 0, code: '', name: '' });
 
@@ -22,8 +24,8 @@ export default function AdminMajors() {
     const g = new Map(data.occupationGroups.map((x) => [x.id, x.name]));
     return data.majors
       .map((m) => ({ ...m, edu: e.get(m.eduLevelId) ?? '', cat: c.get(m.categoryId) ?? '', grp: m.occupationGroupId ? (g.get(m.occupationGroupId) ?? '') : '' }))
-      .filter((m) => !n || [m.edu, m.cat, m.grp, m.code, m.name].some((x) => x.toLowerCase().includes(n)));
-  }, [data, q]);
+      .filter((m) => (!fEdu || m.eduLevelId === fEdu) && (!n || [m.edu, m.cat, m.grp, m.code, m.name].some((x) => x.toLowerCase().includes(n))));
+  }, [data, q, fEdu]);
 
   if (error) return <Alert tone="error">{error}</Alert>;
   if (!data) return <Loading />;
@@ -37,7 +39,23 @@ export default function AdminMajors() {
           title="นำเข้าจาก CSV"
           endpoint="/api/admin/majors/import"
           onDone={reload}
-          help={<>คอลัมน์ <code>หลักสูตร,ประเภทวิชา,กลุ่มอาชีพ,รหัสสาขาวิชา,สาขาวิชา</code> (แถวแรกเป็นหัวตาราง รหัสเว้นว่างได้) เช่น <code>หลักสูตร ปวช.67,อุตสาหกรรม,อุตสาหกรรมยานยนต์,,ช่างยนต์</code> · หลักสูตร/ประเภทวิชา/กลุ่มอาชีพที่ยังไม่มีจะถูกสร้างให้อัตโนมัติ · สาขาที่มีอยู่แล้วจะอัปเดตรหัสและกลุ่มอาชีพ</>}
+          extraBody={{ eduLevelId: impEdu || null }}
+          extra={
+            <div className="mb-3 max-w-md">
+              <label className="mb-1 block text-sm font-medium text-slate-700">หลักสูตรของไฟล์นี้ (ใช้เมื่อไฟล์ไม่มีคอลัมน์ "หลักสูตร")</label>
+              <select className={inputCls} value={impEdu} onChange={(e) => setImpEdu(Number(e.target.value))} aria-label="หลักสูตรของไฟล์ที่นำเข้า">
+                <option value={0}>— ไฟล์มีคอลัมน์หลักสูตรอยู่แล้ว —</option>
+                {data.eduLevels.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            </div>
+          }
+          help={
+            <>
+              ระบบอ่านคอลัมน์ตามหัวตาราง (แถวแรก): <code>หลักสูตร</code> <code>ประเภทวิชา</code> <code>กลุ่มอาชีพ</code> <code>รหัส</code> <code>สาขาวิชา</code> เรียงลำดับใดก็ได้ ·
+              ถ้าไฟล์ไม่มีคอลัมน์หลักสูตร (เช่น <code>ประเภทวิชา,กลุ่มอาชีพ,รหัส,สาขาวิชา</code>) ให้เลือกหลักสูตรด้านล่างก่อน ·
+              ประเภทวิชา/กลุ่มอาชีพที่ยังไม่มีจะถูกสร้างให้อัตโนมัติ · สาขาที่มีอยู่แล้วจะอัปเดตรหัสและกลุ่มอาชีพ
+            </>
+          }
         />
       </div>
       <div className="mb-6 grid gap-4 lg:grid-cols-3">
@@ -66,7 +84,29 @@ export default function AdminMajors() {
           <Button disabled={!nm.eduLevelId || !nm.categoryId || !nm.name.trim()} loading={busy === 'addm'} onClick={() => run('addm', () => api.post('/api/admin/majors', { ...nm, occupationGroupId: nm.occupationGroupId || null }), 'เพิ่มสาขาวิชาแล้ว', async () => { setNm({ ...nm, code: '', name: '' }); await reload(); })}>+ เพิ่มสาขา</Button>
         </div>
       </Card>
-      <input type="search" className={cx(inputCls, 'mb-3 max-w-sm')} placeholder="กรองสาขาวิชา..." value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <select className={cx(inputCls, 'max-w-[220px]')} value={fEdu} onChange={(e) => setFEdu(Number(e.target.value))} aria-label="กรองตามหลักสูตร">
+          <option value={0}>ทุกหลักสูตร</option>
+          {data.eduLevels.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+        </select>
+        <input type="search" className={cx(inputCls, 'max-w-sm')} placeholder="กรองสาขาวิชา..." value={q} onChange={(e) => setQ(e.target.value)} />
+        <span className="text-sm text-slate-500">แสดง {majors.length} รายการ</span>
+        <Button
+          variant="danger"
+          size="sm"
+          className="ml-auto"
+          disabled={majors.length === 0}
+          loading={busy === 'delmany'}
+          onClick={() => {
+            const ids = majors.map((m) => m.id);
+            const inUse = majors.filter((m) => m.used > 0).length;
+            if (!confirm(`ลบสาขาวิชาที่แสดงอยู่ ${ids.length - inUse} รายการ?${inUse ? `\n(${inUse} รายการที่มีสถานศึกษาเลือกแล้วจะไม่ถูกลบ)` : ''}\nย้อนกลับไม่ได้`)) return;
+            run('delmany', () => api.post<{ deleted: number; keptInUse: number }>('/api/admin/majors/delete-many', { ids }).then((r) => r), 'ลบสาขาวิชาที่แสดงแล้ว', reload);
+          }}
+        >
+          ลบสาขาที่แสดงทั้งหมด
+        </Button>
+      </div>
       <Card className="max-h-[60vh] overflow-auto">
         <table className="w-full text-[15px]">
           <thead className="sticky top-0 bg-slate-50"><tr><th className={th}>หลักสูตร</th><th className={th}>ประเภทวิชา</th><th className={th}>กลุ่มอาชีพ</th><th className={th}>รหัส</th><th className={th}>สาขาวิชา</th><th className={th}>ใช้อยู่</th><th className={th} /></tr></thead>
@@ -120,6 +160,17 @@ function NamedList({ title, path, rows, reload }: { title: string; path: string;
             <Button size="sm" variant="ghost" className="text-red-700" disabled={r.used > 0} onClick={() => confirm(`ลบ ${r.name}?`) && run(`d${r.id}`, () => api.post(`/api/admin/${path}/${r.id}/delete`), 'ลบแล้ว', reload)}>ลบ</Button>
           </div>
         ))}
+        {rows.some((r) => r.used === 0) && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="text-red-700"
+            loading={busy === 'unused'}
+            onClick={() => confirm(`ลบ${title}ที่ไม่มีสาขาวิชาใช้ (${rows.filter((r) => r.used === 0).length} รายการ)?`) && run('unused', () => api.post(`/api/admin/${path}/delete-unused`), 'ลบรายการที่ไม่ได้ใช้แล้ว', reload)}
+          >
+            ลบ{title}ที่ไม่ได้ใช้ทั้งหมด
+          </Button>
+        )}
         <div className="flex gap-2 pt-2">
           <input className={inputCls} placeholder={`เพิ่ม${title}`} value={newName} onChange={(e) => setNewName(e.target.value)} />
           <Button size="sm" disabled={!newName.trim()} loading={busy === 'add'} onClick={() => run('add', () => api.post(`/api/admin/${path}`, { name: newName }), 'เพิ่มแล้ว', async () => { setNewName(''); await reload(); })}>+ เพิ่ม</Button>

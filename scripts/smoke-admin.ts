@@ -28,6 +28,8 @@ function check(cond: boolean, msg: string, extra?: unknown) {
   else { console.log('  ✗', msg, extra !== undefined ? JSON.stringify(extra).slice(0, 300) : ''); failed++; }
 }
 
+const used0 = (md: any) => md.json.majors.find((m: any) => m.used > 0).id;
+
 async function main() {
   const a = new Client();
   let r = await a.post('/api/login', { username: 'admin', password: ADMIN_PW });
@@ -92,9 +94,41 @@ async function main() {
   check(r.json.imported === 3 && r.json.skipped.length === 1, 'majors import (3-column row without code accepted)', r.json);
   r = await a.post('/api/admin/majors/import', { csv: 'หลักสูตร,ประเภทวิชา,กลุ่มอาชีพ,รหัสสาขาวิชา,สาขาวิชา\nหลักสูตร ปวส.67,อุตสาหกรรม,อุตสาหกรรมไฟฟ้า,,ไฟฟ้ากำลัง\nหลักสูตร ปวส.67,อุตสาหกรรม,อุตสาหกรรมไฟฟ้า,31002,อิเล็กทรอนิกส์\n' });
   check(r.json.imported === 2 && r.json.skipped.length === 0, 'majors import new 5-column format (with occupation group)', r.json);
+  // official per-curriculum files have no หลักสูตร column
+  const fs = await import('node:fs');
+  const pvc = fs.readFileSync('data/majors-pvc67.csv', 'utf8');
+  const pvs = fs.readFileSync('data/majors-pvs67.csv', 'utf8');
+  r = await a.post('/api/admin/majors/import', { csv: pvc });
+  check(r.status === 400 && /หลักสูตร/.test(r.json.message), 'file without หลักสูตร column needs a chosen curriculum');
+  let md = await a.get('/api/admin/majors');
+  const pvcId = md.json.eduLevels.find((e: any) => e.name === 'หลักสูตร ปวช.67').id;
+  const pvsId = md.json.eduLevels.find((e: any) => e.name === 'หลักสูตร ปวส.67').id;
+  r = await a.post('/api/admin/majors/import', { csv: pvc, eduLevelId: pvcId });
+  check(r.json.imported === 69 && r.json.skipped.length === 0, 'import ปวช.67 official list (69 majors)', r.json);
+  r = await a.post('/api/admin/majors/import', { csv: pvs, eduLevelId: pvsId });
+  check(r.json.imported === 107 && r.json.skipped.length === 0, 'import ปวส.67 official list (107 majors)', r.json);
+  md = await a.get('/api/admin/majors');
+  const m30101 = md.json.majors.find((m: any) => m.code === '30101');
+  const g = md.json.occupationGroups.find((x: any) => x.id === m30101?.occupationGroupId);
+  const mCat = md.json.categories.find((x: any) => x.id === m30101?.categoryId);
+  check(m30101?.eduLevelId === pvsId && mCat?.name === 'อุตสาหกรรม' && g?.name === 'เครื่องกลและยานยนต์', 'columns mapped by header: 30101 → ปวส.67 / อุตสาหกรรม / เครื่องกลและยานยนต์');
+  check(md.json.occupationGroups.some((x: any) => x.name === 'อุตสาหกรรมเทคนิควิทยาการนาฬิกา') && !md.json.occupationGroups.some((x: any) => x.name.startsWith('กลุ่มอาชีพ')), 'leading "กลุ่มอาชีพ" stripped from group names');
+  // reproduce the wrong import (old positional reading) and clean it up in bulk
+  r = await a.post('/api/admin/majors/import', { csv: 'x,y,z,w\nอุตสาหกรรม,เครื่องกลและยานยนต์,20101,ช่างยนต์ผิด\nอุตสาหกรรม,การผลิต,20102,ช่างกลผิด\n' });
+  md = await a.get('/api/admin/majors');
+  const wrongEdu = md.json.eduLevels.find((e: any) => e.name === 'อุตสาหกรรม');
+  const wrongIds = md.json.majors.filter((m: any) => m.eduLevelId === wrongEdu?.id).map((m: any) => m.id);
+  check(wrongIds.length === 2, 'positional fallback still works (wrong-file reproduction)');
+  r = await a.post('/api/admin/majors/delete-many', { ids: [...wrongIds, used0(md)] });
+  check(r.json.deleted === 2 && r.json.keptInUse === 1, 'bulk delete removes unused majors, keeps one in use', r.json);
+  r = await a.post('/api/admin/edu-levels/delete-unused');
+  md = await a.get('/api/admin/majors');
+  check(r.json.deleted >= 1 && !md.json.eduLevels.some((e: any) => e.name === 'อุตสาหกรรม') && md.json.eduLevels.some((e: any) => e.name === 'หลักสูตร ปวช.67'), 'delete-unused removes only empty curricula');
+  r = await a.post('/api/admin/categories/delete-unused');
+  check(r.status === 200 && (await a.get('/api/admin/majors')).json.categories.every((x: any) => x.used > 0), 'delete-unused categories');
   r = await a.get('/api/admin/majors');
   const grp = r.json.occupationGroups.find((g: any) => g.name === 'อุตสาหกรรมไฟฟ้า');
-  check(!!grp && grp.used === 2 && r.json.majors.find((m: any) => m.name === 'อิเล็กทรอนิกส์')?.occupationGroupId === grp.id, 'occupation group created and linked');
+  check(!!grp && grp.used === 2 && r.json.majors.find((m: any) => m.code === '31002')?.occupationGroupId === grp.id, 'occupation group created and linked');
   check(r.json.eduLevels.some((e: any) => e.name === 'หลักสูตร ปวช.67') && r.json.eduLevels.some((e: any) => e.name === 'หลักสูตร ปวส.67'), 'curricula ปวช.67 / ปวส.67 seeded by migration');
   check((await a.post(`/api/admin/occupation-groups/${grp.id}/delete`)).status === 409, 'cannot delete an occupation group with majors');
   const used = r.json.majors.find((m: any) => m.name === 'ช่างยนต์' && m.used > 0);

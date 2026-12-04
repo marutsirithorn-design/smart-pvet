@@ -67,11 +67,17 @@ export function CsvImport({
   help,
   endpoint,
   onDone,
+  extra,
+  extraBody,
 }: {
   title: string;
   help: ReactNode;
   endpoint: string;
   onDone: () => void;
+  /** extra controls shown above the file box */
+  extra?: ReactNode;
+  /** extra fields sent with the CSV */
+  extraBody?: Record<string, unknown>;
 }) {
   const [text, setText] = useState('');
   const [result, setResult] = useState<{ imported: number; skipped: string[] } | null>(null);
@@ -81,6 +87,7 @@ export function CsvImport({
       <h3 className="mb-1 font-semibold">{title}</h3>
       <div className="mb-3 text-sm text-slate-600">{help}</div>
       {view}
+      {extra}
       <input
         type="file"
         accept=".csv,text/csv"
@@ -98,7 +105,7 @@ export function CsvImport({
           disabled={!text.trim()}
           onClick={() =>
             run('import', async () => {
-              const r = await api.post<{ imported: number; skipped: string[] }>(endpoint, { csv: text });
+              const r = await api.post<{ imported: number; skipped: string[] }>(endpoint, { csv: text, ...extraBody });
               setResult(r);
               setText('');
               onDone();

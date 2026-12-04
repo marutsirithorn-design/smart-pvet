@@ -503,6 +503,8 @@ admin.get('/majors', async (c) => {
 });
 
 const SimpleBody = z.object({ name: Name, sortOrder: Sort });
+const FK_COL = { 'edu-levels': 'edu_level_id', categories: 'category_id', 'occupation-groups': 'occupation_group_id' } as const;
+const TABLE_NAME = { 'edu-levels': 'edu_levels', categories: 'categories', 'occupation-groups': 'occupation_groups' } as const;
 for (const [path, table, col] of [
   ['edu-levels', eduLevels, majors.eduLevelId],
   ['categories', categories, majors.categoryId],
@@ -526,6 +528,15 @@ for (const [path, table, col] of [
     }
     await audit(c, `${path}_edit`, { id: idParam(c), ...b });
     return c.json({ ok: true });
+  });
+  admin.post(`/${path}/delete-unused`, async (c) => {
+    const r = await c.var.db
+      .delete(table)
+      // explicit outer-table qualification (see note above about unqualified "id")
+      .where(sql.raw(`not exists (select 1 from majors m where m.${FK_COL[path]} = "${TABLE_NAME[path]}"."id")`))
+      .returning({ id: table.id });
+    await audit(c, `${path}_delete_unused`, `${r.length}`);
+    return c.json({ ok: true, deleted: r.length });
   });
   admin.post(`/${path}/:id{[0-9]+}/delete`, async (c) => {
     const used = await c.var.db.select({ n: count() }).from(majors).where(eq(col, idParam(c)));
@@ -571,28 +582,60 @@ admin.post('/majors/:id{[0-9]+}/delete', async (c) => {
 });
 
 /**
- * CSV import. Preferred (5 columns): หลักสูตร,ประเภทวิชา,กลุ่มอาชีพ,รหัสสาขาวิชา,สาขาวิชา
- * Also accepted: 4 columns with a "กลุ่มอาชีพ" header (no code), and the old
- * 4/3-column format หลักสูตร,ประเภทวิชา,[รหัส],สาขาวิชา (no occupation group).
+ * CSV import of majors. Columns are matched by header name, so any order works:
+ *   หลักสูตร | ประเภทวิชา | กลุ่มอาชีพ | รหัส(สาขาวิชา) | สาขาวิชา
+ * The หลักสูตร column may be omitted when the request names one (eduLevelId) — e.g. the official
+ * per-curriculum lists "ประเภทวิชา,กลุ่มอาชีพ,รหัส,สาขาวิชา".
+ * Without a recognisable header the old positional formats are used:
+ *   5 cols หลักสูตร,ประเภทวิชา,กลุ่มอาชีพ,รหัส,สาขาวิชา · 4 cols หลักสูตร,ประเภทวิชา,รหัส,สาขาวิชา · 3 cols หลักสูตร,ประเภทวิชา,สาขาวิชา
  */
+type Col = 'edu' | 'cat' | 'group' | 'code' | 'name';
+function headerMap(h: string[]): Partial<Record<Col, number>> | null {
+  const m: Partial<Record<Col, number>> = {};
+  h.forEach((raw, i) => {
+    const t = raw.replace(/\s+/g, '').toLowerCase();
+    if (/หลักสูตร|ระดับชั้น|^ระดับ|curriculum|level/.test(t)) m.edu ??= i;
+    else if (/ประเภทวิชา|category/.test(t)) m.cat ??= i;
+    else if (/กลุ่มอาชีพ|group/.test(t)) m.group ??= i;
+    else if (/รหัส|code/.test(t)) m.code ??= i;
+    else if (/สาขาวิชา|สาขา|major|name/.test(t)) m.name ??= i;
+  });
+  return m.cat !== undefined && m.name !== undefined ? m : null;
+}
+const cleanGroup = (g: string) => g.replace(/^กลุ่มอาชีพ\s*/, '').trim();
+
 admin.post('/majors/import', async (c) => {
-  const b = await body(c, z.object({ csv: z.string().max(2_000_000) }));
+  const b = await body(c, z.object({ csv: z.string().max(2_000_000), eduLevelId: z.number().int().positive().nullable().optional() }));
   if (!b) return bad(c);
   const db = c.var.db;
   let rows = parseCsv(b.csv);
-  const header = rows[0] && /หลักสูตร|ระดับ|level|curriculum/i.test(rows[0][0] ?? '') ? rows[0] : null;
-  if (header) rows = rows.slice(1);
-  const headerHasGroup = !!header?.some((h) => /กลุ่มอาชีพ|group/i.test(h));
+  const hm = rows[0] ? headerMap(rows[0]) : null;
+  if (hm) rows = rows.slice(1);
+  let fixedEdu = '';
+  if (b.eduLevelId) {
+    const e = (await db.select().from(eduLevels).where(eq(eduLevels.id, b.eduLevelId)))[0];
+    if (!e) return bad(c, 'ไม่พบหลักสูตรที่เลือก');
+    fixedEdu = e.name;
+  }
+  if (hm && hm.edu === undefined && !fixedEdu) {
+    return bad(c, 'ไฟล์ไม่มีคอลัมน์ "หลักสูตร" กรุณาเลือกหลักสูตรของไฟล์นี้ก่อนนำเข้า');
+  }
   const parsed: { edu: string; cat: string; group: string; code: string; name: string }[] = [];
   const skipped: string[] = [];
   for (const [i, r] of rows.entries()) {
-    let edu = r[0] ?? '', cat = r[1] ?? '', group = '', code = '', name = '';
-    if (r.length >= 5) [, , group = '', code = '', name = ''] = r;
-    else if (r.length === 4 && headerHasGroup) [, , group = '', name = ''] = r;
-    else if (r.length === 4) [, , code = '', name = ''] = r;
-    else name = r[2] ?? '';
-    edu = edu.trim(); cat = cat.trim(); group = group.trim(); code = code.trim(); name = name.trim();
-    if (!edu || !cat || !name) { skipped.push(`แถว ${i + 2}: ${r.join(', ').slice(0, 80)}`); continue; }
+    const at = (k: Col) => (hm && hm[k] !== undefined ? (r[hm[k]!] ?? '') : '');
+    let edu = '', cat = '', group = '', code = '', name = '';
+    if (hm) {
+      edu = hm.edu !== undefined ? at('edu') : fixedEdu;
+      cat = at('cat'); group = at('group'); code = at('code'); name = at('name');
+      // short row without its code cell, e.g. "ปวช.,ศิลปกรรม,ช่างภาพ" under a 4-column header
+      if (!name && hm.code !== undefined && hm.name === hm.code + 1 && r.length === hm.name) { name = code; code = ''; }
+    } else if (r.length >= 5) [edu = '', cat = '', group = '', code = '', name = ''] = r;
+    else if (r.length === 4) [edu = '', cat = '', code = '', name = ''] = r;
+    else [edu = '', cat = '', name = ''] = r;
+    if (fixedEdu && (!hm || hm.edu === undefined)) edu = fixedEdu;
+    edu = edu.trim(); cat = cat.trim(); group = cleanGroup(group); code = code.trim(); name = name.trim();
+    if (!edu || !cat || !name) { skipped.push(`แถว ${i + (hm ? 2 : 1)}: ${r.join(', ').slice(0, 80)}`); continue; }
     parsed.push({ edu, cat, group, code, name });
   }
   const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))];
@@ -610,11 +653,27 @@ admin.post('/majors/import', async (c) => {
     return db
       .insert(majors)
       .values({ eduLevelId: eId.get(p.edu)!, categoryId: cId.get(p.cat)!, occupationGroupId, code: p.code, name: p.name, sortOrder: i })
-      .onConflictDoUpdate({ target: [majors.eduLevelId, majors.categoryId, majors.name], set: { code: p.code, occupationGroupId } });
+      .onConflictDoUpdate({ target: [majors.eduLevelId, majors.categoryId, majors.name], set: { code: p.code, occupationGroupId, sortOrder: i } });
   });
   for (let i = 0; i < stmts.length; i += 100) await batch(c, stmts.slice(i, i + 100));
-  await audit(c, 'majors_import', `${stmts.length} rows, ${skipped.length} skipped`);
+  await audit(c, 'majors_import', `${stmts.length} rows, ${skipped.length} skipped${fixedEdu ? `, หลักสูตร=${fixedEdu}` : ''}`);
   return c.json({ ok: true, imported: stmts.length, skipped });
+});
+
+/** Delete several majors at once; majors already chosen by a school are kept. */
+admin.post('/majors/delete-many', async (c) => {
+  const b = await body(c, z.object({ ids: z.array(z.number().int().positive()).min(1).max(5000) }));
+  if (!b) return bad(c);
+  const db = c.var.db;
+  const used = new Set(
+    (await db.selectDistinct({ id: assessments.majorId }).from(assessments).where(inArray(assessments.majorId, b.ids))).map((r) => r.id),
+  );
+  const del = b.ids.filter((id) => !used.has(id));
+  const stmts = [];
+  for (let i = 0; i < del.length; i += 90) stmts.push(db.delete(majors).where(inArray(majors.id, del.slice(i, i + 90))));
+  await batch(c, stmts);
+  await audit(c, 'majors_delete_many', `${del.length} deleted, ${used.size} kept (in use)`);
+  return c.json({ ok: true, deleted: del.length, keptInUse: used.size });
 });
 
 // ================================================================ assessments (admin actions)
