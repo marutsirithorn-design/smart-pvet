@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import type { BoardList as BoardListData, BoardRow } from '../../api';
 import { useLoad } from '../../components/admin';
@@ -10,16 +10,27 @@ const BELOW = 'ไม่ผ่านเกณฑ์ระดับใด';
 export default function BoardList() {
   const { data, error } = useLoad<BoardListData>('/api/board/assessments');
   const [sp, setSp] = useSearchParams();
-  const phase = sp.get('phase') ?? 'all';
-  const onlyComments = sp.get('comments') === '1';
-  const q = sp.get('q') ?? '';
-  const region = sp.get('region') ?? '';
-  const edu = sp.get('edu') ?? '';
-  const set = (k: string, v: string) => {
-    const n = new URLSearchParams(sp);
-    if (v && v !== 'all') n.set(k, v);
-    else n.delete(k);
-    n.delete('print');
+  // filters live in state (instant UI) and are mirrored to the URL (shareable, back button)
+  const fromUrl = (p: URLSearchParams) => ({
+    phase: p.get('phase') ?? 'all',
+    comments: p.get('comments') === '1',
+    q: p.get('q') ?? '',
+    region: p.get('region') ?? '',
+    edu: p.get('edu') ?? '',
+  });
+  const [f, setF] = useState(() => fromUrl(sp));
+  const spKey = sp.toString();
+  useEffect(() => {
+    setF(fromUrl(new URLSearchParams(spKey)));
+  }, [spKey]);
+  const { phase, comments: onlyComments, q, region, edu } = f;
+  const set = (k: 'phase' | 'comments' | 'q' | 'region' | 'edu', v: string) => {
+    const next = { ...f, [k]: k === 'comments' ? v === '1' : v || (k === 'phase' ? 'all' : '') };
+    setF(next);
+    const n = new URLSearchParams();
+    if (next.phase !== 'all') n.set('phase', next.phase);
+    if (next.comments) n.set('comments', '1');
+    for (const key of ['q', 'region', 'edu'] as const) if (next[key]) n.set(key, next[key]);
     setSp(n, { replace: true });
   };
 
