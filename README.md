@@ -1,5 +1,18 @@
 # ระบบประเมิน Smart Pvet
 
+## 🔗 ลิงก์สำคัญ
+
+| ใช้ทำอะไร | ลิงก์ |
+|---|---|
+| เว็บระบบประเมิน (สถานศึกษา / กรรมการ / Admin) | https://smart-pvet.vbis.workers.dev |
+| คู่มือการใช้งาน | https://smart-pvet.vbis.workers.dev/guide |
+| หน้านี้ (โค้ดและคู่มือติดตั้ง) | https://github.com/marutsirithorn-design/smart-pvet |
+| สถานะการ deploy / รีเซ็ตรหัสผ่าน admin (Actions) | https://github.com/marutsirithorn-design/smart-pvet/actions |
+| ตั้งค่า Secrets (เช่น `ADMIN_NEW_PASSWORD`) | https://github.com/marutsirithorn-design/smart-pvet/settings/secrets/actions |
+| Cloudflare (เซิร์ฟเวอร์ Workers และฐานข้อมูล D1) | https://dash.cloudflare.com |
+
+> ไม่จดรหัสผ่านไว้ในหน้านี้ เก็บรหัสผ่านในตัวจัดการรหัสผ่านเท่านั้น
+
 ระบบประเมินสาขาวิชาของสถานศึกษาตามเกณฑ์ Smart Pvet 4 ระดับ
 Cloudflare Workers (Hono + TypeScript) + D1 (Drizzle ORM) · หน้าเว็บ React + Vite + Tailwind (โดเมนเดียวกัน) · ธีมม่วงอ่อน ฟอนต์ Prompt · หน้าแรก `/` และคู่มือ `/guide`
 กติกาทั้งหมดของโปรเจกต์อยู่ใน [CLAUDE.md](CLAUDE.md)
