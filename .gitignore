@@ -6,3 +6,4 @@ seed/seed.sql
 *.log
 seed/test-fixtures.sql
 web/dist/
+seed/reset-admin.sql

@@ -1,0 +1,52 @@
+name: Reset admin password
+
+# Manual only (Actions → Reset admin password → Run workflow).
+# 1. Put a new temporary password in the repository secret ADMIN_NEW_PASSWORD (at least 8 characters).
+# 2. Run this workflow and type RESET to confirm.
+# 3. Log in as `admin` with that password; the system asks for a new password right away.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'พิมพ์ RESET เพื่อยืนยันการตั้งรหัสผ่าน admin ใหม่'
+        required: true
+        type: string
+
+concurrency: deploy-production
+
+jobs:
+  reset:
+    if: github.event.inputs.confirm == 'RESET'
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      ADMIN_NEW_PASSWORD: ${{ secrets.ADMIN_NEW_PASSWORD }}
+      DB_NAME: smart-pvet-db
+    steps:
+      - name: Check secrets
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::ยังไม่ได้ตั้ง CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+          test ${#ADMIN_NEW_PASSWORD} -ge 8 || { echo "::error::ตั้ง secret ADMIN_NEW_PASSWORD (อย่างน้อย 8 ตัวอักษร) ก่อน"; exit 1; }
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - run: npm ci
+
+      - name: Point wrangler at the D1 database
+        run: |
+          id=$(npx wrangler d1 list --json | jq -r --arg n "$DB_NAME" '.[] | select(.name==$n) | .uuid')
+          test -n "$id" || { echo "::error::หา D1 database $DB_NAME ไม่พบ"; exit 1; }
+          sed -i "s/\"database_id\": \"[^\"]*\"/\"database_id\": \"$id\"/" wrangler.jsonc
+
+      - name: Reset admin password
+        run: |
+          npx tsx scripts/reset-admin.ts
+          npx wrangler d1 execute "$DB_NAME" --remote --file seed/reset-admin.sql
+          rm -f seed/reset-admin.sql
+          echo "::notice title=เสร็จแล้ว::เข้าสู่ระบบด้วยชื่อผู้ใช้ admin และรหัสผ่านจาก secret ADMIN_NEW_PASSWORD แล้วตั้งรหัสผ่านใหม่ทันที"
