@@ -19,7 +19,7 @@ import {
   subCriteria,
   users,
 } from '../db/schema';
-import { assessmentQuery, getAssessment, loadItems, logTransitionStmt, nowSec, STATUS_LABEL, summarize } from '../lib/assessments';
+import { assessmentQuery, getAssessment, loadItems, logTransitionStmt, nowSec, STATUS_LABEL, storeL1Stmt, summarize } from '../lib/assessments';
 import { loadCriteria } from '../lib/criteria';
 import { hashPassword, INITIAL_PASSWORD } from '../lib/password';
 import { DEFAULT_SETTINGS, getSettings, type SettingKey } from '../lib/settings';
@@ -224,12 +224,13 @@ admin.post('/subs/:id{[0-9]+}/delete', async (c) => {
   return c.json({ ok: true });
 });
 
-/** Recalculate the stored set-2 result of every assessment that has a final result. */
+/** Recalculate the stored results: set 1 for every submitted assessment, set 2 for final results. */
 admin.post('/recalculate', async (c) => {
   const db = c.var.db;
   const tree = await loadCriteria(db);
-  const done = await db.select({ id: assessments.id }).from(assessments).where(eq(assessments.status, 'final_approved'));
+  const done = await db.select({ id: assessments.id, status: assessments.status }).from(assessments).where(ne(assessments.status, 'draft'));
   const ids = done.map((d) => d.id);
+  const finals = new Set(done.filter((d) => d.status === 'final_approved').map((d) => d.id));
   const items = ids.length ? await db.select().from(assessmentItems).where(inArray(assessmentItems.assessmentId, ids)) : [];
   const byA = new Map<number, Map<number, (typeof items)[number]>>();
   for (const it of items) {
@@ -238,16 +239,23 @@ admin.post('/recalculate', async (c) => {
     byA.set(it.assessmentId, m);
   }
   const t = nowSec();
-  const stmts = ids.map((id) => {
-    const r = summarize(tree, byA.get(id) ?? new Map(), 2);
-    return db
-      .update(assessments)
-      .set({ resultLevelId: r.achievedLevelId, resultLevelName: r.achievedLevelName, levelSummary: JSON.stringify(r.levels), updatedAt: t })
-      .where(eq(assessments.id, id));
+  const stmts = ids.flatMap((id) => {
+    const its = byA.get(id) ?? new Map();
+    const out: unknown[] = [storeL1Stmt(db, id, summarize(tree, its, 1))];
+    if (finals.has(id)) {
+      const r = summarize(tree, its, 2);
+      out.push(
+        db
+          .update(assessments)
+          .set({ resultLevelId: r.achievedLevelId, resultLevelName: r.achievedLevelName, levelSummary: JSON.stringify(r.levels), updatedAt: t })
+          .where(eq(assessments.id, id)),
+      );
+    }
+    return out;
   });
   for (let i = 0; i < stmts.length; i += 100) await batch(c, stmts.slice(i, i + 100));
   await audit(c, 'recalculate', `${ids.length}`);
-  return c.json({ ok: true, recalculated: ids.length });
+  return c.json({ ok: true, recalculated: finals.size, recalculatedL1: ids.length });
 });
 
 // ================================================================ schools
@@ -368,7 +376,7 @@ admin.post('/schools/import', async (c) => {
 
 // ================================================================ users (committees / admins) & assignments
 
-const STAFF_ROLES = ['reviewer_1', 'approver_2', 'admin'] as const;
+const STAFF_ROLES = ['reviewer_1', 'approver_2', 'committee_3', 'admin'] as const;
 
 admin.get('/users', async (c) => {
   const rows = await c.var.db
@@ -693,15 +701,23 @@ admin.post('/assessments/:id{[0-9]+}/status', async (c) => {
   const stmts: unknown[] = [];
   if (b.clear === 'all') stmts.push(db.update(assessmentItems).set({ l1Result: null, l1Comment: '', l1By: null, l2Result: null, l2Comment: '', l2By: null }).where(eq(assessmentItems.assessmentId, a.id)));
   if (b.clear === 'l2') stmts.push(db.update(assessmentItems).set({ l2Result: null, l2Comment: '', l2By: null }).where(eq(assessmentItems.assessmentId, a.id)));
-  const reset = b.status === 'final_approved' ? {} : { resultLevelId: null, resultLevelName: null, levelSummary: null, l2At: null, l2By: null };
+  // leaving final_approved also withdraws the Board decision (it was made on that final result)
+  const reset =
+    b.status === 'final_approved'
+      ? {}
+      : { resultLevelId: null, resultLevelName: null, levelSummary: null, l2At: null, l2By: null, boardLevelId: null, boardLevelName: null, boardNote: '', boardBy: null, boardAt: null };
   const resetL1 = b.status === 'draft' || b.status === 'submitted' ? { l1At: null, l1By: null } : {};
   stmts.push(db.update(assessments).set({ status: b.status, updatedAt: t, ...reset, ...resetL1 }).where(eq(assessments.id, a.id)));
   stmts.push(logTransitionStmt(db, { assessmentId: a.id, actorId: c.var.user!.id, action: 'admin_set_status', from: a.status, to: b.status, remark: b.remark, at: t }));
   await batch(c, stmts);
+  const tree = await loadCriteria(db);
+  const its = await loadItems(db, a.id);
+  const after: unknown[] = [storeL1Stmt(db, a.id, summarize(tree, its, 1))];
   if (b.status === 'final_approved') {
-    const r = summarize(await loadCriteria(db), await loadItems(db, a.id), 2);
-    await db.update(assessments).set({ resultLevelId: r.achievedLevelId, resultLevelName: r.achievedLevelName, levelSummary: JSON.stringify(r.levels) }).where(eq(assessments.id, a.id));
+    const r = summarize(tree, its, 2);
+    after.push(db.update(assessments).set({ resultLevelId: r.achievedLevelId, resultLevelName: r.achievedLevelName, levelSummary: JSON.stringify(r.levels) }).where(eq(assessments.id, a.id)));
   }
+  await batch(c, after);
   await audit(c, 'assessment_status', { id: a.id, from: a.status, to: b.status, clear: b.clear });
   return c.json({ ok: true });
 });
@@ -729,9 +745,22 @@ async function reportRows(c: C, round: string) {
   const rows = await assessmentQuery(db)
     .where(eq(assessments.round, round))
     .orderBy(asc(users.region), asc(users.province), asc(users.name), asc(eduLevels.sortOrder), asc(majors.name));
-  const sums = await db.select({ id: assessments.id, s: assessments.levelSummary }).from(assessments).where(eq(assessments.round, round));
-  const sumBy = new Map(sums.map((r) => [r.id, r.s ? (JSON.parse(r.s) as { name: string; passed: number; total: number }[]) : null]));
-  return rows.map((r) => ({ ...r, statusLabel: STATUS_LABEL[r.status], levelSummary: sumBy.get(r.id) ?? null }));
+  const sums = await db
+    .select({ id: assessments.id, s: assessments.levelSummary, l1: assessments.l1LevelName, board: assessments.boardLevelName, note: assessments.boardNote })
+    .from(assessments)
+    .where(eq(assessments.round, round));
+  const sumBy = new Map(sums.map((r) => [r.id, r]));
+  return rows.map((r) => {
+    const x = sumBy.get(r.id);
+    return {
+      ...r,
+      statusLabel: STATUS_LABEL[r.status],
+      levelSummary: x?.s ? (JSON.parse(x.s) as { name: string; passed: number; total: number }[]) : null,
+      l1LevelName: r.status === 'approved_l1' || r.status === 'final_approved' ? (x?.l1 ?? null) : null,
+      boardLevelName: x?.board ?? null,
+      boardNote: x?.note ?? '',
+    };
+  });
 }
 
 admin.get('/report', async (c) => {
@@ -756,12 +785,12 @@ admin.get('/export/summary.csv', async (c) => {
   const rows = await reportRows(c, round);
   const lv = await c.var.db.select({ name: levels.name }).from(levels).orderBy(asc(levels.sortOrder), asc(levels.id));
   const head = ['รหัสสถานศึกษา', 'สถานศึกษา', 'จังหวัด', 'ภาค', 'หลักสูตร', 'ประเภทวิชา', 'กลุ่มอาชีพ', 'รหัสสาขา', 'สาขาวิชา', 'สถานะ',
-    ...lv.map((l) => `ผ่าน ${l.name}`), 'ระดับคุณภาพที่ได้รับ', 'ส่งเมื่อ'];
+    ...lv.map((l) => `ผ่าน ${l.name}`), 'ระดับ (กรรมการชุดที่ 1)', 'ระดับคุณภาพที่ได้รับ (ชุดที่ 2)', 'ระดับตามมติ Board', 'หมายเหตุ Board', 'ส่งเมื่อ'];
   const fmt = (t: number | null) => (t ? new Date(t * 1000).toISOString().replace('T', ' ').slice(0, 16) : '');
   const out = rows.map((r) => [
     r.schoolId, r.schoolName, r.province, r.region, r.eduLevelName, r.categoryName, r.occupationGroupName ?? '', r.majorCode, r.majorName, r.statusLabel,
     ...lv.map((l) => { const x = r.levelSummary?.find((y) => y.name === l.name); return x ? `${x.passed}/${x.total}` : ''; }),
-    r.status === 'final_approved' ? r.resultLevelName : '', fmt(r.submittedAt),
+    r.l1LevelName ?? '', r.status === 'final_approved' ? r.resultLevelName : '', r.boardLevelName ?? '', r.boardNote, fmt(r.submittedAt),
   ]);
   await audit(c, 'export_summary', round);
   return csvResponse(toCsv([head, ...out]), `smart-pvet-summary-${round}.csv`);

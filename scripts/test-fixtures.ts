@@ -28,6 +28,7 @@ async function main() {
     ['rev1', 'reviewer_1', 'กรรมการชุดที่ 1 (ทดสอบ)'],
     ['rev1b', 'reviewer_1', 'กรรมการชุดที่ 1 อีกคน (ไม่ได้รับมอบหมาย)'],
     ['app2', 'approver_2', 'กรรมการชุดที่ 2 (ทดสอบ)'],
+    ['board3', 'committee_3', 'กรรมการชุดที่ 3 (ทดสอบ)'],
   ];
   for (const [id, role, name] of users) {
     out.push(

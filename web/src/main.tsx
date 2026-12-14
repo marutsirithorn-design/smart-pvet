@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import type { Role } from './api';
 import { AuthProvider, homeFor, useAuth } from './auth';
 import Layout from './components/Layout';
+import { DialogHost } from './components/dialog';
 import { Loading } from './components/ui';
 import './index.css';
 import ChangePassword from './pages/ChangePassword';
@@ -15,6 +16,10 @@ import ReviewList from './pages/ReviewList';
 import SchoolAssessment from './pages/SchoolAssessment';
 import SchoolHome from './pages/SchoolHome';
 import AdminCriteria from './pages/admin/AdminCriteria';
+import BoardComments from './pages/board/BoardComments';
+import BoardDashboard from './pages/board/BoardDashboard';
+import BoardDetail from './pages/board/BoardDetail';
+import BoardList from './pages/board/BoardList';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import AdminMajors from './pages/admin/AdminMajors';
 import { AdminLogs, AdminReport, AdminSettings } from './pages/admin/AdminMisc';
@@ -33,6 +38,7 @@ function Guard({ roles, children, allowMustChange }: { roles?: Role[]; children:
 }
 
 const COMMITTEE: Role[] = ['reviewer_1', 'approver_2', 'admin'];
+const BOARD: Role[] = ['committee_3', 'admin'];
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -62,6 +68,10 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/school/:id" element={<Guard roles={['school']}><SchoolAssessment /></Guard>} />
             <Route path="/review" element={<Guard roles={COMMITTEE}><ReviewList /></Guard>} />
             <Route path="/review/:id" element={<Guard roles={COMMITTEE}><ReviewDetailPage /></Guard>} />
+            <Route path="/board" element={<Guard roles={BOARD}><BoardDashboard /></Guard>} />
+            <Route path="/board/list" element={<Guard roles={BOARD}><BoardList /></Guard>} />
+            <Route path="/board/comments" element={<Guard roles={BOARD}><BoardComments /></Guard>} />
+            <Route path="/board/:id" element={<Guard roles={BOARD}><BoardDetail /></Guard>} />
             <Route path="/admin" element={<Guard roles={['admin']}><AdminDashboard /></Guard>} />
             <Route path="/admin/schools" element={<Guard roles={['admin']}><AdminSchools /></Guard>} />
             <Route path="/admin/users" element={<Guard roles={['admin']}><AdminUsers /></Guard>} />
@@ -75,6 +85,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
+      <DialogHost />
     </AuthProvider>
   </StrictMode>,
 );

@@ -1,4 +1,5 @@
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
+import { confirmDialog } from '../../components/dialog';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api, ROLE_LABEL, type Role } from '../../api';
 import { useAuth } from '../../auth';
@@ -13,7 +14,7 @@ interface StaffUser {
   mustChangePassword: boolean;
   schools: number;
 }
-const ROLES: StaffUser['role'][] = ['reviewer_1', 'approver_2', 'admin'];
+const ROLES: StaffUser['role'][] = ['reviewer_1', 'approver_2', 'committee_3', 'admin'];
 
 export function AdminUsers() {
   const { data, error, reload } = useLoad<{ users: StaffUser[] }>('/api/admin/users');
@@ -41,7 +42,7 @@ export function AdminUsers() {
                 <td className={td}><Link className="font-medium text-brand-700 hover:underline" to={`/admin/users/${encodeURIComponent(u.id)}`}>{u.id}</Link></td>
                 <td className={td}>{u.name}</td>
                 <td className={td}>{ROLE_LABEL[u.role]}</td>
-                <td className={td}>{u.role === 'admin' ? '-' : `${u.schools} แห่ง`}</td>
+                <td className={td}>{u.role === 'admin' ? '-' : u.role === 'committee_3' ? 'ทุกแห่ง (ดูอย่างเดียว)' : `${u.schools} แห่ง`}</td>
                 <td className={td}>{u.isActive ? (u.mustChangePassword ? 'ยังไม่เปลี่ยนรหัสผ่านแรก' : 'ใช้งาน') : <span className="text-red-700">ปิดใช้งาน</span>}</td>
               </tr>
             ))}
@@ -105,7 +106,7 @@ export function AdminUserDetail() {
   if (users.error) return <Alert tone="error">{users.error}</Alert>;
   if (!users.data || !schools.data || !selected) return <Loading />;
   if (!u || !edit) return <Alert tone="error">ไม่พบผู้ใช้ <Link className="underline" to="/admin/users">กลับ</Link></Alert>;
-  const isCommittee = edit.role !== 'admin';
+  const isCommittee = edit.role === 'reviewer_1' || edit.role === 'approver_2';
   const setAll = (v: boolean) => setSelected((cur) => { const n = new Set(cur); for (const s of visible) v ? n.add(s.id) : n.delete(s.id); return n; });
 
   return (
@@ -134,7 +135,7 @@ export function AdminUserDetail() {
             <Button variant="secondary" disabled={pw.length < 8} loading={busy === 'pw'} onClick={() => run('pw', () => api.post(`/api/admin/users/${encodeURIComponent(id)}/password`, { password: pw }), 'ตั้งรหัสผ่านแล้ว ผู้ใช้ต้องเปลี่ยนเมื่อ login ครั้งถัดไป', () => setPw(''))}>ตั้งรหัสผ่าน</Button>
           </div>
           {u.id !== me?.user.id && (
-            <Button className="mt-6" variant="danger" loading={busy === 'del'} onClick={() => confirm(`ลบผู้ใช้ ${u.id}? (ผลการตรวจที่บันทึกไว้ยังอยู่)`) && run('del', () => api.post(`/api/admin/users/${encodeURIComponent(id)}/delete`), undefined, () => nav('/admin/users'))}>ลบผู้ใช้นี้</Button>
+            <Button className="mt-6" variant="danger" loading={busy === 'del'} onClick={async () => (await confirmDialog({ title: `ลบผู้ใช้ ${u.id}?`, text: 'ผลการตรวจที่บันทึกไว้ยังอยู่', confirmText: 'ลบ', danger: true })) && run('del', () => api.post(`/api/admin/users/${encodeURIComponent(id)}/delete`), undefined, () => nav('/admin/users'))}>ลบผู้ใช้นี้</Button>
           )}
         </Card>
       </div>

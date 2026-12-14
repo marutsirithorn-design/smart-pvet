@@ -7,6 +7,7 @@ import { getSettings } from './lib/settings';
 import { loadUser, requireRole, sameOriginJson } from './middleware/auth';
 import adminRoutes from './routes/admin';
 import authRoutes from './routes/auth';
+import boardRoutes from './routes/board';
 import reviewRoutes from './routes/review';
 import schoolRoutes from './routes/school';
 import type { AppEnv, Env } from './types';
@@ -39,6 +40,7 @@ app.get('/api/public', async (c) => {
 app.route('/api', authRoutes);
 app.route('/api/school', schoolRoutes);
 app.route('/api/review', reviewRoutes);
+app.route('/api/board', boardRoutes);
 app.route('/api/admin', adminRoutes);
 app.get('/api/admin/health', requireRole('admin'), (c) => c.json({ ok: true, admin: c.var.user!.id }));
 

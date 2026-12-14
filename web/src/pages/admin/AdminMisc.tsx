@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { confirmDialog } from '../../components/dialog';
 import { Link } from 'react-router';
 import { api, fmtDate, type Status } from '../../api';
 import { useAuth } from '../../auth';
@@ -190,7 +191,7 @@ export function AdminAssessmentTools({ id, status, onChanged, onDeleted }: { id:
           </select>
         </Field>
         <Field label="เหตุผล (บันทึกในประวัติ)"><input className={inputCls} value={remark} onChange={(e) => setRemark(e.target.value)} /></Field>
-        <Button loading={busy === 'st'} disabled={st === status && clear === 'none'} onClick={() => confirm('ยืนยันเปลี่ยนสถานะ?') && run('st', () => api.post(`/api/admin/assessments/${id}/status`, { status: st, clear, remark }), 'เปลี่ยนสถานะแล้ว', async () => { await logs.reload(); onChanged(); })}>บันทึก</Button>
+        <Button loading={busy === 'st'} disabled={st === status && clear === 'none'} onClick={async () => (await confirmDialog({ title: 'ยืนยันเปลี่ยนสถานะ?', text: 'การเปลี่ยนสถานะจะถูกบันทึกในประวัติ' })) && run('st', () => api.post(`/api/admin/assessments/${id}/status`, { status: st, clear, remark }), 'เปลี่ยนสถานะแล้ว', async () => { await logs.reload(); onChanged(); })}>บันทึก</Button>
       </div>
       <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
         <div className="text-sm text-slate-600">
@@ -200,7 +201,7 @@ export function AdminAssessmentTools({ id, status, onChanged, onDeleted }: { id:
           ))}
           {logs.data?.logs.length === 0 && <div>-</div>}
         </div>
-        <Button variant="danger" size="sm" loading={busy === 'del'} onClick={() => confirm('ลบรายการนี้ พร้อมลิงก์และผลการตรวจทั้งหมด? ย้อนกลับไม่ได้') && run('del', () => api.post(`/api/admin/assessments/${id}/delete`), undefined, onDeleted)}>ลบรายการนี้</Button>
+        <Button variant="danger" size="sm" loading={busy === 'del'} onClick={async () => (await confirmDialog({ title: 'ลบรายการนี้?', text: 'ลิงก์และผลการตรวจทั้งหมดจะถูกลบ ย้อนกลับไม่ได้', confirmText: 'ลบ', danger: true })) && run('del', () => api.post(`/api/admin/assessments/${id}/delete`), undefined, onDeleted)}>ลบรายการนี้</Button>
       </div>
     </Card>
   );

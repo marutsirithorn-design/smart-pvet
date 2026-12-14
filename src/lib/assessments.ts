@@ -89,6 +89,14 @@ export function storeResultStmt(db: Db, assessmentId: number, r: EvaluationResul
     .where(eq(assessments.id, assessmentId));
 }
 
+/** Store the set-1 result on the assessment (for set 3 / Board comparison). */
+export function storeL1Stmt(db: Db, assessmentId: number, r: EvaluationResult) {
+  return db
+    .update(assessments)
+    .set({ l1LevelId: r.achievedLevelId, l1LevelName: r.achievedLevelName, l1LevelSummary: JSON.stringify(r.levels) })
+    .where(eq(assessments.id, assessmentId));
+}
+
 export interface DetailOptions {
   showL1: boolean;
   showL2: boolean;
@@ -127,7 +135,7 @@ export const STATUS_LABEL: Record<AssessmentRow['status'], string> = {
  */
 export function logTransitionStmt(
   db: Db,
-  l: { assessmentId: number; actorId: string; action: 'submit' | 'approve_l1' | 'approve_l2' | 'admin_set_status'; from: string; to: AssessmentRow['status']; remark?: string; at: number },
+  l: { assessmentId: number; actorId: string; action: 'submit' | 'approve_l1' | 'approve_l2' | 'admin_set_status' | 'board_decision'; from: string; to: AssessmentRow['status']; remark?: string; at: number },
 ) {
   return db.insert(approvalLogs).select(
     db

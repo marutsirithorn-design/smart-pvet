@@ -19,3 +19,13 @@
 html { -webkit-text-size-adjust: 100%; }
 body { @apply bg-lavender text-slate-800 antialiased font-light; }
 b, strong, th { font-weight: 500; }
+
+/* clickable things show the pointing hand */
+button:not(:disabled), [role="button"], [role="tab"], a[href], summary, select:not(:disabled),
+input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled), input[type="file"]:not(:disabled),
+label:has(> input[type="checkbox"]:not(:disabled)), label:has(> input[type="radio"]:not(:disabled)) { cursor: pointer; }
+
+input[type="checkbox"], input[type="radio"] { accent-color: var(--color-brand-600); }
+
+.dlg-pop { animation: dlg-pop .18s ease-out; }
+@keyframes dlg-pop { from { transform: scale(.92); opacity: 0; } to { transform: scale(1); opacity: 1; } }

@@ -25,10 +25,19 @@ async function shot(page: Page, name: string, fullPage = false) {
   await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage });
 }
 
+/** Confirm the themed dialog (native confirm/prompt are no longer used). */
+async function okDialog(page: Page, text?: string) {
+  const d = page.getByRole('dialog');
+  await d.waitFor({ state: 'visible', timeout: 8000 });
+  if (text !== undefined) await d.getByRole('textbox').fill(text);
+  await d.getByRole('button').last().click();
+  await d.waitFor({ state: 'hidden', timeout: 8000 });
+}
+
 async function main() {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   const page = await (await browser.newContext({ viewport: { width: 1366, height: 900 }, locale: 'th-TH' })).newPage();
-  page.on('dialog', (d) => d.accept());
+  page.on('dialog', (d) => { console.log('  ✗ native browser dialog:', d.message()); failed++; d.dismiss(); });
   page.on('pageerror', (e) => { console.log('  ✗ page error:', e.message); failed++; });
 
   await page.goto(BASE + '/login');
@@ -63,6 +72,7 @@ async function main() {
   await page.getByPlaceholder('ค้นหา รหัส / ชื่อ / จังหวัด').fill(CODE);
   const row = page.getByRole('row').filter({ hasText: CODE });
   await row.getByRole('button', { name: 'รีเซ็ตรหัสผ่าน' }).click();
+  await okDialog(page);
   check(await seen(page.getByText(/รีเซ็ตรหัสผ่าน .* แล้ว/)), 'reset school password');
   await row.getByRole('button', { name: 'แก้ไข' }).click();
   await page.getByLabel(new RegExp(`^ชื่อ \\(${CODE}\\)`)).fill('วิทยาลัยทดสอบหน้าเว็บ (แก้ไข)');
@@ -118,10 +128,12 @@ async function main() {
   await page.getByLabel('เปลี่ยนสถานะเป็น').selectOption('approved_l1');
   await page.getByLabel('เหตุผล (บันทึกในประวัติ)').fill('ทดสอบ');
   await page.getByRole('button', { name: 'บันทึก', exact: true }).click();
+  await okDialog(page);
   check(await seen(page.getByText('admin_set_status (final_approved → approved_l1)')), 'admin changes status (logged)');
   await seen(page.getByText('ชุดที่ 1 ยืนยันแล้ว รอกรรมการชุดที่ 2'));
   await page.getByLabel('เปลี่ยนสถานะเป็น').selectOption('final_approved');
   await page.getByRole('button', { name: 'บันทึก', exact: true }).click();
+  await okDialog(page);
   check(await seen(page.getByText('approved_l1 → final_approved')), 'status restored');
 
   await browser.close();

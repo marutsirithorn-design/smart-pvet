@@ -24,7 +24,12 @@ export function AssessmentHeader({ a, showResult, extra }: { a: AssessmentInfo; 
         {a.submittedAt && <span>ส่งล่าสุด {fmtDate(a.submittedAt)}</span>}
         {showResult && a.resultLevelName && (
           <span className="flex items-center gap-2">
-            ผลการประเมิน <LevelBadge name={a.resultLevelName} />
+            {a.boardLevelName ? 'ผลจากกรรมการชุดที่ 2' : 'ผลการประเมิน'} <LevelBadge name={a.resultLevelName} />
+          </span>
+        )}
+        {showResult && a.boardLevelName && (
+          <span className="flex items-center gap-2">
+            ระดับตามมติคณะกรรมการ <LevelBadge name={a.boardLevelName} />
           </span>
         )}
       </div>

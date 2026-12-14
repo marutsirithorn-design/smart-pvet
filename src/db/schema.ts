@@ -15,7 +15,8 @@ export const users = sqliteTable(
   'users',
   {
     id: text('id').primaryKey(),
-    role: text('role', { enum: ['school', 'reviewer_1', 'approver_2', 'admin'] }).notNull(),
+    // committee_3 = กรรมการชุดที่ 3: sees every school, reads set-1/set-2 results, records the Board decision
+    role: text('role', { enum: ['school', 'reviewer_1', 'approver_2', 'committee_3', 'admin'] }).notNull(),
     name: text('name').notNull(),
     province: text('province'),
     region: text('region'),
@@ -138,6 +139,16 @@ export const assessments = sqliteTable(
     resultLevelId: integer('result_level_id'),
     resultLevelName: text('result_level_name'),
     levelSummary: text('level_summary'), // JSON: [{levelId, passed, total, complete}]
+    // set-1 result (kept for set 3 / Board comparison; recalculated on set-1 save/approve)
+    l1LevelId: integer('l1_level_id'),
+    l1LevelName: text('l1_level_name'),
+    l1LevelSummary: text('l1_level_summary'),
+    // Board decision recorded by committee_3 (or admin) after final_approved. boardLevelId 0 = ไม่ผ่านเกณฑ์ระดับใด
+    boardLevelId: integer('board_level_id'),
+    boardLevelName: text('board_level_name'),
+    boardNote: text('board_note').notNull().default(''),
+    boardBy: text('board_by'),
+    boardAt: integer('board_at'),
     submittedAt: integer('submitted_at'),
     l1At: integer('l1_at'),
     l1By: text('l1_by'),
@@ -177,7 +188,7 @@ export const approvalLogs = sqliteTable(
     id: integer('id').primaryKey({ autoIncrement: true }),
     assessmentId: integer('assessment_id').notNull().references(() => assessments.id, { onDelete: 'cascade' }),
     actorId: text('actor_id').notNull(),
-    action: text('action', { enum: ['submit', 'approve_l1', 'approve_l2', 'admin_set_status'] }).notNull(),
+    action: text('action', { enum: ['submit', 'approve_l1', 'approve_l2', 'admin_set_status', 'board_decision'] }).notNull(),
     fromStatus: text('from_status').notNull(),
     toStatus: text('to_status').notNull(),
     remark: text('remark').notNull().default(''),

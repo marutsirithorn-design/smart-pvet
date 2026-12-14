@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { confirmDialog } from '../../components/dialog';
 import { api } from '../../api';
 import { CsvImport, td, th, useAction, useLoad } from '../../components/admin';
 import { Alert, Button, Card, cx, inputCls, Loading, PageHeader } from '../../components/ui';
@@ -97,10 +98,10 @@ export default function AdminMajors() {
           className="ml-auto"
           disabled={majors.length === 0}
           loading={busy === 'delmany'}
-          onClick={() => {
+          onClick={async () => {
             const ids = majors.map((m) => m.id);
             const inUse = majors.filter((m) => m.used > 0).length;
-            if (!confirm(`ลบสาขาวิชาที่แสดงอยู่ ${ids.length - inUse} รายการ?${inUse ? `\n(${inUse} รายการที่มีสถานศึกษาเลือกแล้วจะไม่ถูกลบ)` : ''}\nย้อนกลับไม่ได้`)) return;
+            if (!(await confirmDialog({ title: `ลบสาขาวิชาที่แสดงอยู่ ${ids.length - inUse} รายการ?`, text: `${inUse ? `${inUse} รายการที่มีสถานศึกษาเลือกแล้วจะไม่ถูกลบ\n` : ''}ย้อนกลับไม่ได้`, confirmText: 'ลบ', danger: true }))) return;
             run('delmany', () => api.post<{ deleted: number; keptInUse: number }>('/api/admin/majors/delete-many', { ids }).then((r) => r), 'ลบสาขาวิชาที่แสดงแล้ว', reload);
           }}
         >
@@ -130,7 +131,7 @@ export default function AdminMajors() {
                   <td className={td}>{m.edu}</td><td className={td}>{m.cat}</td><td className={td}>{m.grp || <span className="text-slate-400">-</span>}</td><td className={td}>{m.code}</td><td className={td}>{m.name}</td><td className={td}>{m.used}</td>
                   <td className={cx(td, 'whitespace-nowrap text-right')}>
                     <Button size="sm" variant="ghost" onClick={() => setEdit(m)}>แก้ไข</Button>
-                    <Button size="sm" variant="ghost" className="text-red-700" disabled={m.used > 0} title={m.used ? 'มีสถานศึกษาเลือกสาขานี้แล้ว' : ''} onClick={() => confirm(`ลบสาขา ${m.name}?`) && run(`delm`, () => api.post(`/api/admin/majors/${m.id}/delete`), 'ลบแล้ว', reload)}>ลบ</Button>
+                    <Button size="sm" variant="ghost" className="text-red-700" disabled={m.used > 0} title={m.used ? 'มีสถานศึกษาเลือกสาขานี้แล้ว' : ''} onClick={async () => (await confirmDialog({ title: `ลบสาขา ${m.name}?`, confirmText: 'ลบ', danger: true })) && run(`delm`, () => api.post(`/api/admin/majors/${m.id}/delete`), 'ลบแล้ว', reload)}>ลบ</Button>
                   </td>
                 </tr>
               ),
@@ -157,7 +158,7 @@ function NamedList({ title, path, rows, reload }: { title: string; path: string;
             <input className={inputCls} value={names[r.id] ?? r.name} onChange={(e) => setNames({ ...names, [r.id]: e.target.value })} aria-label={`${title} ${r.name}`} />
             <span className="w-16 shrink-0 text-right text-sm text-slate-500">{r.used} สาขา</span>
             <Button size="sm" variant="secondary" disabled={(names[r.id] ?? r.name) === r.name} loading={busy === `s${r.id}`} onClick={() => run(`s${r.id}`, () => api.post(`/api/admin/${path}/${r.id}`, { name: names[r.id] }), 'บันทึกแล้ว', reload)}>บันทึก</Button>
-            <Button size="sm" variant="ghost" className="text-red-700" disabled={r.used > 0} onClick={() => confirm(`ลบ ${r.name}?`) && run(`d${r.id}`, () => api.post(`/api/admin/${path}/${r.id}/delete`), 'ลบแล้ว', reload)}>ลบ</Button>
+            <Button size="sm" variant="ghost" className="text-red-700" disabled={r.used > 0} onClick={async () => (await confirmDialog({ title: `ลบ ${r.name}?`, confirmText: 'ลบ', danger: true })) && run(`d${r.id}`, () => api.post(`/api/admin/${path}/${r.id}/delete`), 'ลบแล้ว', reload)}>ลบ</Button>
           </div>
         ))}
         {rows.some((r) => r.used === 0) && (
@@ -166,7 +167,7 @@ function NamedList({ title, path, rows, reload }: { title: string; path: string;
             variant="ghost"
             className="text-red-700"
             loading={busy === 'unused'}
-            onClick={() => confirm(`ลบ${title}ที่ไม่มีสาขาวิชาใช้ (${rows.filter((r) => r.used === 0).length} รายการ)?`) && run('unused', () => api.post(`/api/admin/${path}/delete-unused`), 'ลบรายการที่ไม่ได้ใช้แล้ว', reload)}
+            onClick={async () => (await confirmDialog({ title: `ลบ${title}ที่ไม่มีสาขาวิชาใช้?`, text: `${rows.filter((r) => r.used === 0).length} รายการ`, confirmText: 'ลบ', danger: true })) && run('unused', () => api.post(`/api/admin/${path}/delete-unused`), 'ลบรายการที่ไม่ได้ใช้แล้ว', reload)}
           >
             ลบ{title}ที่ไม่ได้ใช้ทั้งหมด
           </Button>

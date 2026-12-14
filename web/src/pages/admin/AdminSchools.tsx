@@ -1,4 +1,5 @@
 import { type FormEvent, useMemo, useState } from 'react';
+import { confirmDialog } from '../../components/dialog';
 import { api } from '../../api';
 import { CsvImport, td, th, useAction, useLoad } from '../../components/admin';
 import { Alert, Button, Card, cx, Field, inputCls, Loading, PageHeader } from '../../components/ui';
@@ -85,8 +86,8 @@ export default function AdminSchools() {
                   <td className={td}><span className="text-sm">{s.initialPassword ? 'ค่าเริ่มต้น (= รหัส)' : 'ตั้งเองแล้ว'}</span></td>
                   <td className={cx(td, 'whitespace-nowrap text-right')}>
                     <Button size="sm" variant="ghost" onClick={() => setEditing(s)}>แก้ไข</Button>
-                    <Button size="sm" variant="ghost" loading={busy === `reset-${s.id}`} onClick={() => confirm(`รีเซ็ตรหัสผ่านของ ${s.name} เป็นรหัสสถานศึกษา?`) && run(`reset-${s.id}`, () => api.post(`/api/admin/schools/${s.id}/reset-password`), `รีเซ็ตรหัสผ่าน ${s.name} แล้ว (รหัสผ่าน = ${s.id})`, reload)}>รีเซ็ตรหัสผ่าน</Button>
-                    <Button size="sm" variant="ghost" className="text-red-700" loading={busy === `del-${s.id}`} onClick={() => confirm(`ลบ ${s.name} พร้อมสาขา ลิงก์ และผลการตรวจทั้งหมด? ย้อนกลับไม่ได้`) && run(`del-${s.id}`, () => api.post(`/api/admin/schools/${s.id}/delete`), `ลบ ${s.name} แล้ว`, reload)}>ลบ</Button>
+                    <Button size="sm" variant="ghost" loading={busy === `reset-${s.id}`} onClick={async () => (await confirmDialog({ title: 'รีเซ็ตรหัสผ่าน?', text: `รหัสผ่านของ ${s.name} จะกลับเป็นรหัสสถานศึกษา ${s.id}`, confirmText: 'รีเซ็ต' })) && run(`reset-${s.id}`, () => api.post(`/api/admin/schools/${s.id}/reset-password`), `รีเซ็ตรหัสผ่าน ${s.name} แล้ว (รหัสผ่าน = ${s.id})`, reload)}>รีเซ็ตรหัสผ่าน</Button>
+                    <Button size="sm" variant="ghost" className="text-red-700" loading={busy === `del-${s.id}`} onClick={async () => (await confirmDialog({ title: `ลบ ${s.name}?`, text: 'สาขา ลิงก์ และผลการตรวจทั้งหมดของสถานศึกษานี้จะถูกลบ ย้อนกลับไม่ได้', confirmText: 'ลบ', danger: true })) && run(`del-${s.id}`, () => api.post(`/api/admin/schools/${s.id}/delete`), `ลบ ${s.name} แล้ว`, reload)}>ลบ</Button>
                   </td>
                 </tr>
               ),

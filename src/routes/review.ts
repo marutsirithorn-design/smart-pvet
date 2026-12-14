@@ -13,6 +13,7 @@ import {
   nowSec,
   type Stage,
   STATUS_LABEL,
+  storeL1Stmt,
   storeResultStmt,
   summarize,
 } from '../lib/assessments';
@@ -161,7 +162,7 @@ review.post('/assessments/:id{[0-9]+}/marks', async (c) => {
   await db.batch(stmts as unknown as Batch);
   const items = await loadItems(db, a.id);
   const summary = summarize(tree, items, w.stage);
-  if (w.stage === 2) await storeResultStmt(db, a.id, summary);
+  await (w.stage === 2 ? storeResultStmt(db, a.id, summary) : storeL1Stmt(db, a.id, summary));
   return c.json({ ok: true, saved: stmts.length, stage: w.stage, summary });
 });
 
@@ -237,7 +238,10 @@ review.post('/assessments/:id{[0-9]+}/approve', async (c) => {
   const summary = summarize(tree, items, stage);
   const transition =
     stage === 1
-      ? db.update(assessments).set({ status: to, l1At: t, l1By: u.id, updatedAt: t }).where(and(eq(assessments.id, a.id), eq(assessments.status, from)))
+      ? db
+          .update(assessments)
+          .set({ status: to, l1At: t, l1By: u.id, updatedAt: t, l1LevelId: summary.achievedLevelId, l1LevelName: summary.achievedLevelName, l1LevelSummary: JSON.stringify(summary.levels) })
+          .where(and(eq(assessments.id, a.id), eq(assessments.status, from)))
       : db
           .update(assessments)
           .set({

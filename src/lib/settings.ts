@@ -7,6 +7,7 @@ export const DEFAULT_SETTINGS = {
   school_open: '1',
   l1_open: '0',
   l2_open: '0',
+  l3_open: '1', // กรรมการชุดที่ 3 may record the Board decision
   show_l1_to_school: '1',
   results_published: '0', // admin permission: schools may see final results + comments
   announcement: '',
@@ -28,4 +29,4 @@ export async function getSettings(db: AppEnv['Variables']['db']): Promise<Settin
   return out as Settings;
 }
 
-export const isOn = (s: Settings, k: 'school_open' | 'l1_open' | 'l2_open' | 'results_published') => s[k] === '1';
+export const isOn = (s: Settings, k: 'school_open' | 'l1_open' | 'l2_open' | 'l3_open' | 'results_published') => s[k] === '1';

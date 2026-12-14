@@ -15,6 +15,13 @@
       "when": 1796345271919,
       "tag": "0001_occupation_groups",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797235955401,
+      "tag": "0002_committee3_board",
+      "breakpoints": true
     }
   ]
 }

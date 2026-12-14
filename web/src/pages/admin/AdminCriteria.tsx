@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { confirmDialog } from '../../components/dialog';
 import { api } from '../../api';
 import { useAction, useLoad } from '../../components/admin';
 import { Alert, Button, Card, cx, inputCls, Loading, PageHeader } from '../../components/ui';
@@ -59,7 +60,7 @@ function LevelBlock({ level: l, reload, run, busy }: { level: Level; reload: () 
         {!edit && (
           <div className="flex gap-1">
             <Button size="sm" variant="ghost" onClick={() => setEdit(true)}>แก้ไขระดับ</Button>
-            <Button size="sm" variant="ghost" className="text-red-700" onClick={() => confirm(`ลบ ${l.name} พร้อมทุกข้อ ลิงก์ และผลการตรวจ?`) && run(`dl${l.id}`, () => api.post(`/api/admin/levels/${l.id}/delete`), 'ลบระดับแล้ว', reload)}>ลบระดับ</Button>
+            <Button size="sm" variant="ghost" className="text-red-700" onClick={async () => (await confirmDialog({ title: `ลบ ${l.name}?`, text: 'ทุกข้อ ลิงก์ และผลการตรวจในระดับนี้จะถูกลบ ย้อนกลับไม่ได้', confirmText: 'ลบ', danger: true })) && run(`dl${l.id}`, () => api.post(`/api/admin/levels/${l.id}/delete`), 'ลบระดับแล้ว', reload)}>ลบระดับ</Button>
           </div>
         )}
       </div>
@@ -105,7 +106,7 @@ function CritBlock({ c, reload, run, busy }: { c: Crit; reload: () => Promise<vo
               <input className={inputCls} placeholder="(ว่าง)" value={v.code} onChange={(e) => setSubs({ ...subs, [s.id]: { ...v, code: e.target.value } })} aria-label="รหัสข้อย่อย" />
               <input className={inputCls} placeholder="ข้อความ (เว้นว่างถ้าข้อนี้ไม่มีข้อย่อย)" value={v.text} onChange={(e) => setSubs({ ...subs, [s.id]: { ...v, text: e.target.value } })} aria-label="ข้อความข้อย่อย" />
               <Button size="sm" variant="secondary" disabled={!dirty} loading={busy === `s${s.id}`} onClick={() => run(`s${s.id}`, () => api.post(`/api/admin/subs/${s.id}`, v), 'บันทึกแล้ว', reload)}>บันทึก</Button>
-              <Button size="sm" variant="ghost" className="text-red-700" disabled={c.subs.length <= 1} title={c.subs.length <= 1 ? 'ทุกข้อต้องมีข้อย่อยอย่างน้อย 1 รายการ' : ''} onClick={() => confirm('ลบข้อย่อยนี้ พร้อมลิงก์และผลการตรวจ?') && run(`ds${s.id}`, () => api.post(`/api/admin/subs/${s.id}/delete`), 'ลบแล้ว', reload)}>ลบ</Button>
+              <Button size="sm" variant="ghost" className="text-red-700" disabled={c.subs.length <= 1} title={c.subs.length <= 1 ? 'ทุกข้อต้องมีข้อย่อยอย่างน้อย 1 รายการ' : ''} onClick={async () => (await confirmDialog({ title: 'ลบข้อย่อยนี้?', text: 'ลิงก์และผลการตรวจของข้อย่อยนี้จะถูกลบ ย้อนกลับไม่ได้', confirmText: 'ลบ', danger: true })) && run(`ds${s.id}`, () => api.post(`/api/admin/subs/${s.id}/delete`), 'ลบแล้ว', reload)}>ลบ</Button>
             </div>
           );
         })}
@@ -114,7 +115,7 @@ function CritBlock({ c, reload, run, busy }: { c: Crit; reload: () => Promise<vo
           <input className={inputCls} placeholder="ข้อความข้อย่อยใหม่" value={ns.text} onChange={(e) => setNs({ ...ns, text: e.target.value })} aria-label="ข้อความข้อย่อยใหม่" />
           <Button size="sm" variant="secondary" disabled={!ns.text.trim() && !ns.code.trim()} loading={busy === `as${c.id}`} onClick={() => run(`as${c.id}`, () => api.post('/api/admin/subs', { criterionId: c.id, ...ns }), 'เพิ่มข้อย่อยแล้ว', async () => { setNs({ code: '', text: '' }); await reload(); })}>+ เพิ่มข้อย่อย</Button>
         </div>
-        <Button size="sm" variant="danger" onClick={() => confirm(`ลบข้อ ${c.no} ทั้งข้อ พร้อมลิงก์และผลการตรวจ?`) && run(`dc${c.id}`, () => api.post(`/api/admin/criteria/${c.id}/delete`), 'ลบข้อแล้ว', reload)}>ลบข้อนี้</Button>
+        <Button size="sm" variant="danger" onClick={async () => (await confirmDialog({ title: `ลบข้อ ${c.no} ทั้งข้อ?`, text: 'ข้อย่อย ลิงก์ และผลการตรวจของข้อนี้จะถูกลบ ย้อนกลับไม่ได้', confirmText: 'ลบ', danger: true })) && run(`dc${c.id}`, () => api.post(`/api/admin/criteria/${c.id}/delete`), 'ลบข้อแล้ว', reload)}>ลบข้อนี้</Button>
       </div>
     </details>
   );

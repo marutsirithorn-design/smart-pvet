@@ -47,7 +47,7 @@ export const api = {
 };
 
 // ------------------------------------------------------------------ types (mirror the backend)
-export type Role = 'school' | 'reviewer_1' | 'approver_2' | 'admin';
+export type Role = 'school' | 'reviewer_1' | 'approver_2' | 'committee_3' | 'admin';
 export type Status = 'draft' | 'submitted' | 'approved_l1' | 'final_approved';
 export type Mark = 'yes' | 'no' | null;
 
@@ -102,6 +102,7 @@ export interface AssessmentInfo {
   status: Status;
   statusLabel: string;
   resultLevelName: string | null;
+  boardLevelName?: string | null;
   submittedAt: number | null;
 }
 
@@ -117,6 +118,7 @@ export interface SchoolListItem {
   links: number;
   submittedAt: number | null;
   resultLevelName: string | null;
+  boardLevelName?: string | null;
 }
 export interface SchoolList {
   round: string;
@@ -164,6 +166,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   school: 'สถานศึกษา',
   reviewer_1: 'กรรมการชุดที่ 1',
   approver_2: 'กรรมการชุดที่ 2',
+  committee_3: 'กรรมการชุดที่ 3',
   admin: 'ผู้ดูแลระบบ',
 };
 
@@ -176,3 +179,85 @@ export const STATUS_LABEL: Record<Status, string> = {
 
 export const fmtDate = (sec: number | null | undefined) =>
   sec ? new Date(sec * 1000).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' }) : '-';
+
+// ------------------------------------------------------------------ committee set 3 / Board
+export interface LevelCount { name: string; n: number }
+export interface BoardRow {
+  id: number;
+  schoolId: string;
+  schoolName: string;
+  province: string | null;
+  region: string | null;
+  eduLevelName: string;
+  categoryName: string;
+  occupationGroupName: string | null;
+  majorCode: string;
+  majorName: string;
+  status: Status;
+  statusLabel: string;
+  submittedAt: number | null;
+  l1At: number | null;
+  l2At: number | null;
+  links: number;
+  l1Marked: number;
+  l2Marked: number;
+  l2Comments: number;
+  l1LevelName: string | null;
+  l1Summary: { levelId: number; name: string; passed: number; total: number; complete: boolean }[] | null;
+  l2LevelName: string | null;
+  l2Summary: { levelId: number; name: string; passed: number; total: number; complete: boolean }[] | null;
+  boardLevelId: number | null;
+  boardLevelName: string | null;
+  boardNote: string;
+  boardAt: number | null;
+}
+export interface BoardList {
+  round: string;
+  siteTitle: string;
+  open: { l3: boolean };
+  totalSubs: number;
+  levels: { id: number; name: string }[];
+  rows: BoardRow[];
+}
+export interface BoardOverview {
+  round: string;
+  open: { school: boolean; l1: boolean; l2: boolean; l3: boolean };
+  totalSubs: number;
+  schools: { total: number; done: number; partial: number; none: number };
+  programs: {
+    total: number; draft: number; l1Waiting: number; l1Working: number; l2Waiting: number; l2Working: number;
+    final: number; withL2Comments: number; boardDecided: number;
+  };
+  resultsL2: LevelCount[];
+  resultsBoard: LevelCount[];
+  regions: { region: string; schools: number; done: number; programs: number; finals: number }[];
+  schoolsNotDone: { id: string; name: string; province: string | null; region: string | null; programs: number; drafts: number }[];
+}
+export interface BoardCommentItem {
+  levelName: string;
+  no: string;
+  code: string;
+  text: string;
+  subId: number;
+  evidenceUrl: string;
+  l1Result: Mark;
+  l1Comment: string;
+  l2Result: Mark;
+  l2Comment: string;
+}
+export interface BoardComments {
+  round: string;
+  siteTitle: string;
+  programs: (BoardRow & { items: BoardCommentItem[] })[];
+}
+export interface BoardDetail {
+  assessment: AssessmentInfo;
+  board: { boardLevelId: number | null; boardLevelName: string | null; boardNote: string; boardBy: string | null; boardAt: number | null };
+  levelOptions: { id: number; name: string }[];
+  canDecide: boolean;
+  lockedReason: string | null;
+  levels: LevelDetail[];
+  summaryL1: EvaluationResult;
+  summaryL2: EvaluationResult;
+  logs: { id: number; actorId: string; action: string; fromStatus: string; toStatus: string; remark: string; createdAt: number }[];
+}

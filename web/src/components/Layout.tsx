@@ -18,6 +18,7 @@ export default function Layout() {
         ? [
             { to: '/admin', label: 'ภาพรวม', end: true },
             { to: '/review', label: 'รายการประเมิน' },
+            { to: '/board', label: 'กรรมการชุดที่ 3' },
             { to: '/admin/schools', label: 'สถานศึกษา' },
             { to: '/admin/users', label: 'กรรมการ' },
             { to: '/admin/majors', label: 'สาขาวิชา' },
@@ -25,11 +26,17 @@ export default function Layout() {
             { to: '/admin/settings', label: 'ตั้งค่า' },
             { to: '/admin/logs', label: 'บันทึก' },
           ]
-        : [{ to: '/review', label: 'รายการตรวจประเมิน' }];
+        : u.role === 'committee_3'
+          ? [
+              { to: '/board', label: 'ภาพรวม', end: true },
+              { to: '/board/list', label: 'ผลการประเมินรายสาขา' },
+              { to: '/board/comments', label: 'ข้อเสนอแนะชุดที่ 2' },
+            ]
+          : [{ to: '/review', label: 'รายการตรวจประเมิน' }];
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-30 border-b border-brand-100 bg-white/85 backdrop-blur">
+      <header className="sticky top-0 z-30 print:hidden border-b border-brand-100 bg-white/85 backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-2.5">
           <Link to="/" className="flex items-center gap-2.5">
             <BrandMark className="h-9 w-9" />
@@ -76,9 +83,9 @@ export default function Layout() {
         </div>
       </header>
       {me.settings.announcement && (
-        <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-amber-900">{me.settings.announcement}</div>
+        <div className="print:hidden border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-amber-900">{me.settings.announcement}</div>
       )}
-      <main className="mx-auto max-w-7xl px-4 py-6 pb-28">
+      <main className="mx-auto max-w-7xl px-4 py-6 pb-28 print:max-w-none print:p-0">
         <Outlet />
       </main>
     </div>

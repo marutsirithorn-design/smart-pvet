@@ -1,4 +1,5 @@
 import { EvidenceUrl } from '@shared/validation';
+import { confirmDialog } from '../components/dialog';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api, ApiError, type SchoolDetail } from '../api';
@@ -82,7 +83,7 @@ export default function SchoolAssessment() {
     setBusy(kind);
     try {
       if (kind === 'delete') {
-        if (!confirm('ลบสาขาวิชานี้และลิงก์ทั้งหมด? ย้อนกลับไม่ได้')) return;
+        if (!(await confirmDialog({ title: 'ลบสาขาวิชานี้?', text: 'ลิงก์ทั้งหมดของสาขานี้จะถูกลบ ย้อนกลับไม่ได้', confirmText: 'ลบ', danger: true }))) return;
         await api.post(`/api/school/assessments/${a.id}/delete`);
         nav('/school', { replace: true });
         return;
@@ -92,7 +93,7 @@ export default function SchoolAssessment() {
         setMsg({ tone: 'success', text: 'บันทึกเรียบร้อยแล้ว' });
         return;
       }
-      if (!confirm(`ยืนยันส่งข้อมูล? (แนบลิงก์ ${linkCount} จาก ${total} ข้อ)\nระหว่างที่ระบบเปิด ยังแก้ไขและส่งซ้ำได้`)) return;
+      if (!(await confirmDialog({ title: 'ยืนยันส่งข้อมูล?', text: `แนบลิงก์ ${linkCount} จาก ${total} ข้อ\nระหว่างที่ระบบเปิด ยังแก้ไขและส่งซ้ำได้`, confirmText: 'ส่งข้อมูล' }))) return;
       await api.post(`/api/school/assessments/${a.id}/submit`);
       setMsg({ tone: 'success', text: a.status === 'draft' ? 'ส่งข้อมูลเรียบร้อยแล้ว' : 'ส่งข้อมูลซ้ำเรียบร้อยแล้ว' });
       await load();

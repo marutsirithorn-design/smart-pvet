@@ -141,7 +141,10 @@ export default function SchoolHome() {
                     <StatusBadge status={a.status} label={a.statusLabel} />
                     {a.submittedAt && <div className="mt-1 text-xs text-slate-500">ส่งเมื่อ {fmtDate(a.submittedAt)}</div>}
                   </td>
-                  <td className="px-4 py-3"><LevelBadge name={a.resultLevelName} /></td>
+                  <td className="px-4 py-3">
+                    <LevelBadge name={a.boardLevelName ?? a.resultLevelName} />
+                    {a.boardLevelName && <div className="mt-1 text-xs text-slate-500">ตามมติคณะกรรมการ</div>}
+                  </td>
                   <td className="px-4 py-3 text-right">
                     <Link to={`/school/${a.id}`} className="inline-flex rounded-lg border border-brand-600/40 px-3 py-1.5 text-sm font-medium text-brand-700 hover:bg-brand-50">
                       {list.open ? 'ใส่ลิงก์ / แก้ไข' : 'ดูรายละเอียด'}

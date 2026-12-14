@@ -60,6 +60,11 @@ school.get('/assessments', async (c) => {
     .where(and(eq(assessments.schoolId, me.id), ne(assessmentItems.evidenceUrl, '')))
     .groupBy(assessmentItems.assessmentId);
   const linkCount = new Map(counts.map((r) => [r.id, Number(r.n)]));
+  const boardRows = await db
+    .select({ id: assessments.id, name: assessments.boardLevelName })
+    .from(assessments)
+    .where(and(eq(assessments.schoolId, me.id), eq(assessments.round, s.round)));
+  const boardBy = new Map(boardRows.map((r) => [r.id, r.name]));
   const totalSubs = (await loadCriteria(db)).reduce((n, l) => n + l.criteria.reduce((m, cr) => m + cr.subs.length, 0), 0);
   const showResult = isOn(s, 'results_published');
   return c.json({
@@ -78,6 +83,7 @@ school.get('/assessments', async (c) => {
       links: linkCount.get(r.id) ?? 0,
       submittedAt: r.submittedAt,
       resultLevelName: showResult && r.status === 'final_approved' ? r.resultLevelName : null,
+      boardLevelName: showResult && r.status === 'final_approved' ? (boardBy.get(r.id) ?? null) : null,
     })),
   });
 });
@@ -118,8 +124,11 @@ school.get('/assessments/:id{[0-9]+}', async (c) => {
   // Results/comments are visible only after the final approval and once the admin publishes results.
   const showL2 = done && isOn(s, 'results_published');
   const showL1 = showL2 && s.show_l1_to_school === '1';
+  const boardLevelName = showL2
+    ? ((await db.select({ n: assessments.boardLevelName }).from(assessments).where(eq(assessments.id, a.id)))[0]?.n ?? null)
+    : null;
   return c.json({
-    assessment: { ...a, statusLabel: STATUS_LABEL[a.status], resultLevelName: showL2 ? a.resultLevelName : null },
+    assessment: { ...a, statusLabel: STATUS_LABEL[a.status], resultLevelName: showL2 ? a.resultLevelName : null, boardLevelName },
     open,
     editable: open,
     levels: buildDetail(tree, items, { showL1, showL2 }),

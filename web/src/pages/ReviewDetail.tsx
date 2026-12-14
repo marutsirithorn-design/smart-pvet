@@ -1,4 +1,5 @@
 import { calculateAssessmentResult, type Mark as EvalMark } from '@shared/evaluator';
+import { confirmDialog, promptDialog } from '../components/dialog';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useAuth } from '../auth';
@@ -119,7 +120,7 @@ export default function ReviewDetailPage() {
   }
 
   async function copyL1() {
-    if (!confirm('คัดลอกผลและข้อเสนอแนะของกรรมการชุดที่ 1 มาใส่ข้อที่คุณยังไม่ได้ตรวจ?')) return;
+    if (!(await confirmDialog({ title: 'คัดลอกผลชุดที่ 1?', text: 'คัดลอกผลและข้อเสนอแนะของกรรมการชุดที่ 1 มาใส่ข้อที่คุณยังไม่ได้ตรวจ', confirmText: 'คัดลอก' }))) return;
     setBusy('copy');
     setMsg(null);
     try {
@@ -143,7 +144,7 @@ export default function ReviewDetailPage() {
       return;
     }
     const label = stage === 1 ? 'อนุมัติส่งต่อกรรมการชุดที่ 2' : 'อนุมัติผลการประเมินขั้นสุดท้าย';
-    const remark = prompt(`${label}\nระดับที่ได้: ${summary!.achievedLevelName}\n\nความเห็นภาพรวม (ถ้ามี) แล้วกด OK เพื่อยืนยัน`, '');
+    const remark = await promptDialog({ title: label, text: `ระดับที่ได้: ${summary!.achievedLevelName}`, input: { label: 'ความเห็นภาพรวม (ถ้ามี)', multiline: true }, confirmText: 'ยืนยัน' });
     if (remark === null) return;
     setBusy('approve');
     try {

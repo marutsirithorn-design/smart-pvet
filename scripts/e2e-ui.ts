@@ -35,9 +35,18 @@ async function shot(page: Page, name: string) {
 async function newPage(browser: Browser) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'th-TH' });
   const page = await ctx.newPage();
-  page.on('dialog', (d) => d.accept(d.type() === 'prompt' ? 'ภาพรวมเรียบร้อย' : undefined));
+  page.on('dialog', (d) => { console.log('  ✗ native browser dialog:', d.message()); failed++; d.dismiss(); });
   page.on('pageerror', (e) => { console.log('  ✗ page error:', e.message); failed++; });
   return page;
+}
+
+/** Confirm the themed dialog (native confirm/prompt are no longer used). */
+async function okDialog(page: Page, text?: string) {
+  const d = page.getByRole('dialog');
+  await d.waitFor({ state: 'visible', timeout: 8000 });
+  if (text !== undefined) await d.getByRole('textbox').fill(text);
+  await d.getByRole('button').last().click();
+  await d.waitFor({ state: 'hidden', timeout: 8000 });
 }
 
 async function login(page: Page, u: string, p: string) {
@@ -128,6 +137,9 @@ async function main() {
   await s.getByText('บันทึกเรียบร้อยแล้ว').waitFor();
   check(true, 'draft saved');
   await s.getByRole('button', { name: 'ส่งข้อมูลให้กรรมการ' }).click();
+  check(await seen(s.getByRole('dialog').getByText('แนบลิงก์ 22 จาก 32 ข้อ')), 'themed confirm dialog (not the browser one)');
+  await shot(s, '03b-confirm-dialog');
+  await okDialog(s);
   await s.getByText('ส่งข้อมูลเรียบร้อยแล้ว').waitFor();
   check(await seen(s.getByRole('button', { name: 'บันทึกและส่งซ้ำ' })), 'submitted; can still edit and re-submit while open');
   await s.goto(BASE + '/school');
@@ -156,6 +168,7 @@ async function main() {
   check((await r.getByText('ระดับพัฒนา').count()) > 0, 'live summary shows ระดับพัฒนา');
   await shot(r, '05-review-set1');
   await r.getByRole('button', { name: 'อนุมัติส่งต่อ (ชุดที่ 1)' }).click();
+  await okDialog(r, 'ภาพรวมเรียบร้อย');
   await r.getByText('ยืนยันผลแล้ว ส่งต่อกรรมการชุดที่ 2').waitFor();
   check(await seen(r.getByText(/ดูได้อย่างเดียว/)), 'set 1 read-only after approve');
 
@@ -168,6 +181,7 @@ async function main() {
   await p2.waitForURL(/\/review\/\d+$/);
   check(await seen(p2.getByText('หลักฐานครบถ้วน')), 'set 2 sees set-1 comment');
   await p2.getByRole('button', { name: 'คัดลอกผลชุดที่ 1' }).click();
+  await okDialog(p2);
   await p2.getByText(/คัดลอกผลชุดที่ 1 แล้ว/).waitFor();
   check(true, 'copy set 1');
   const firstCard = p2.locator('[data-sub]').first();
@@ -179,6 +193,7 @@ async function main() {
   await firstCard.getByRole('button', { name: 'มี (ผ่าน)' }).click();
   await p2.waitForFunction(() => !document.body.innerText.includes('กำลังบันทึก...'));
   await p2.getByRole('button', { name: 'อนุมัติผลขั้นสุดท้าย (ชุดที่ 2)' }).click();
+  await okDialog(p2, 'ภาพรวมเรียบร้อย');
   await p2.getByText('อนุมัติผลการประเมินขั้นสุดท้ายแล้ว').waitFor();
   check(true, 'set 2 final approval');
 
@@ -192,6 +207,41 @@ async function main() {
   await s.getByRole('link', { name: 'ดูรายละเอียด' }).click();
   check(await seen(s.getByText('ข้อเสนอแนะกรรมการชุดที่ 1: หลักฐานครบถ้วน')), 'school sees comments');
   await shot(s, '07-school-result');
+
+  console.log('committee set 3');
+  const b3 = await newPage(browser);
+  await login(b3, 'board3', PW);
+  await b3.waitForURL('**/board');
+  check(await seen(b3.getByText('ภาพรวมการประเมิน (กรรมการชุดที่ 3)')), 'set 3 lands on its dashboard');
+  check(await seen(b3.getByText('ป้อนข้อมูลเสร็จ (ส่งครบทุกสาขา)')), 'dashboard: schools done / not done');
+  await shot(b3, '08-board-dashboard');
+  await b3.getByRole('link', { name: /ชุดที่ 2 ประเมินเสร็จแล้ว/ }).click();
+  await b3.waitForURL(/\/board\/list\?phase=l2_done/);
+  const brow = b3.getByRole('row').filter({ hasText: SCHOOL }).filter({ hasText: 'ช่างยนต์' });
+  check(await seen(brow), 'list filtered to set-2 done shows the program');
+  await b3.getByLabel('เฉพาะสาขาที่กรรมการชุดที่ 2 มีข้อเสนอแนะ').check();
+  check(await seen(brow), 'filter: set 2 has comments');
+  await b3.getByLabel('สถานะ / ขั้นตอน').selectOption('l1_work');
+  check(await seen(b3.getByText('ไม่มีรายการตามตัวกรองนี้')), 'filter: set 1 working -> none');
+  await b3.getByLabel('สถานะ / ขั้นตอน').selectOption('l2_done');
+  await shot(b3, '09-board-list');
+  await brow.getByRole('link', { name: /ข้อ$/ }).click();
+  await b3.waitForURL(/\/board\/comments\?assessmentId=/);
+  check(await seen(b3.getByRole('cell', { name: 'หลักฐานครบถ้วน' })), 'comments page shows set-2 comment');
+  await shot(b3, '10-board-comments');
+  await b3.goBack();
+  await brow.getByRole('link', { name: 'ดู / บันทึกมติ' }).click();
+  await b3.waitForURL(/\/board\/\d+$/);
+  check(await seen(b3.getByText('ผลการตรวจของกรรมการชุดที่ 1')) && await seen(b3.getByText('ผลการตรวจของกรรมการชุดที่ 2')), 'detail shows both sets');
+  await b3.getByLabel('ระดับตามมติ Board').selectOption({ label: 'ระดับมาตรฐาน' });
+  await b3.getByLabel('หมายเหตุ / เหตุผล (ถ้ามี)').fill('ตามมติที่ประชุม');
+  await b3.getByRole('button', { name: 'บันทึกมติ' }).click();
+  await okDialog(b3);
+  check(await seen(b3.getByText('บันทึกมติ Board แล้ว')), 'Board decision saved from the page');
+  check(await seen(b3.getByText(/มติ Board: ระดับมาตรฐาน — ตามมติที่ประชุม/)), 'decision in history');
+  await shot(b3, '11-board-detail');
+  await s.goto(BASE + '/school');
+  check(await seen(s.getByText('ตามมติคณะกรรมการ')), 'school sees the Board level once results are published');
 
   await s.getByRole('button', { name: 'ออกจากระบบ' }).click();
   check(await seen(s.getByRole('link', { name: /สถานศึกษาเข้าระบบ/ })), 'logout returns to the landing page');
